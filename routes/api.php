@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Admin\LaporanController;
 // Master
 use App\Http\Controllers\Api\Master\PoliController;
 use App\Http\Controllers\Api\Master\DokterController;
+use App\Http\Controllers\Api\Master\ObatController;
 use App\Http\Controllers\Api\Master\JadwalController;
 
 // Loket → Admin Operasional (mengurus operasional)
@@ -103,6 +104,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put   ('dokter/{id}',               [DokterController::class, 'update']);
         Route::delete('dokter/{id}',               [DokterController::class, 'destroy']);
         Route::patch ('dokter/{id}/toggle-active', [DokterController::class, 'toggleActive']);
+        Route::get   ('obat',                    [ObatController::class, 'index']);
+        Route::post  ('obat',                    [ObatController::class, 'store']);
+        Route::put   ('obat/{id}',               [ObatController::class, 'update'])->whereNumber('id');
+        Route::delete('obat/{id}',               [ObatController::class, 'destroy'])->whereNumber('id');
+        Route::patch ('obat/{id}/toggle-active', [ObatController::class, 'toggleActive'])->whereNumber('id');
 
         // Jadwal
         Route::get   ('jadwal',                    [JadwalController::class, 'index']);
@@ -158,6 +164,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:dokter')->prefix('dokter')->group(function () {
         Route::get('dashboard', [DokterDashboardController::class, 'index']);
         Route::get('pemeriksaan/{id}', [DokterPemeriksaanController::class, 'show'])->whereNumber('id');
+        Route::get('obat', [DokterPemeriksaanController::class, 'obat']);
         Route::patch('pemeriksaan/{id}/mulai', [DokterPemeriksaanController::class, 'mulai'])->whereNumber('id');
         Route::patch('pemeriksaan/{id}/catatan', [DokterPemeriksaanController::class, 'catatan'])->whereNumber('id');
         Route::patch('pemeriksaan/{id}/selesai', [DokterPemeriksaanController::class, 'selesai'])->whereNumber('id');

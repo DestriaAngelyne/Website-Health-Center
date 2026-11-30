@@ -41,7 +41,7 @@ class RiwayatController extends Controller
                 'poli'         => $a->poli->nama         ?? '-',
                 'dokter'       => $a->dokter->nama        ?? '-',
                 'diagnosa'     => $a->diagnosa            ?? null,
-                'catatan'      => $a->catatan             ?? null,
+                'catatan'      => $a->catatan_dokter             ?? null,
                 'jaminan'      => $a->jenis_pasien        ?? '-',
                 'status'       => $a->status,
             ];
@@ -67,7 +67,7 @@ class RiwayatController extends Controller
             return response()->json(['message' => 'Data pasien tidak ditemukan.'], 404);
         }
 
-        $antrian = Antrian::with(['poli', 'dokter', 'sesiAntrian'])
+        $antrian = Antrian::with(['poli', 'dokter', 'sesiAntrian', 'resepObat.obat'])
             ->where('pasien_id', $pasien->id)
             ->where('status', 'selesai')
             ->findOrFail($id);
@@ -85,8 +85,14 @@ class RiwayatController extends Controller
                 'jam_tutup'    => $antrian->sesiAntrian?->jam_tutup   ? substr($antrian->sesiAntrian->jam_tutup, 0, 5) : '-',
                 'keluhan'      => $antrian->catatan       ?? null,
                 'diagnosa'     => $antrian->diagnosa      ?? null,
-                'catatan'      => $antrian->catatan       ?? null,
-                'resep'        => $antrian->resep         ?? null,
+                'catatan'      => $antrian->catatan_dokter       ?? null,
+                'resep'        => $antrian->resepObat->sortBy('id')->map(fn ($r) => [
+                    'nama_obat'    => $r->nama_obat,
+                    'dosis'        => $r->dosis,
+                    'jumlah'       => $r->jumlah . ($r->obat?->satuan ? ' ' . $r->obat->satuan : ''),
+                    'aturan_pakai' => $r->aturan_pakai,
+                    'keterangan'   => $r->keterangan,
+                ])->values(),
                 'jaminan'      => $antrian->jenis_pasien  ?? '-',
                 'status'       => $antrian->status,
             ],
