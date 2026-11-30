@@ -1,4 +1,4 @@
-﻿import type { MenuItem } from "@/layouts/default-layout/config/types";
+import type { MenuItem } from "@/layouts/default-layout/config/types";
 
 const SuperAdminMenuConfig: Array<MenuItem> = [
   {
@@ -49,6 +49,12 @@ const SuperAdminMenuConfig: Array<MenuItem> = [
           { heading: "Daftar Dokter",  route: "/superadmin/master/dokter" },
           { heading: "Tambah Dokter",  route: "/superadmin/master/dokter/create" },
         ],
+      },
+      {
+        heading        : "Obat",
+        route          : "/superadmin/master/obat",
+        keenthemesIcon : "document",
+        bootstrapIcon  : "bi-capsule",
       },
       {
         sectionTitle   : "Jadwal",

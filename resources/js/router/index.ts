@@ -71,6 +71,7 @@ const routes: Array<RouteRecordRaw> = [
             { path: "master/dokter",            name: "superadmin-dokter",           component: () => import("@/pages/superadmin/master/dokter/Index.vue"),           meta: { pageTitle: "Master Dokter" } },
             { path: "master/dokter/create",     name: "superadmin-dokter-create",    component: () => import("@/pages/superadmin/master/dokter/Create.vue"),          meta: { pageTitle: "Tambah Dokter" } },
             { path: "master/dokter/:id/edit",   name: "superadmin-dokter-edit",      component: () => import("@/pages/superadmin/master/dokter/Edit.vue"),            meta: { pageTitle: "Edit Dokter" } },
+            { path: "master/obat",              name: "superadmin-obat",             component: () => import("@/pages/superadmin/master/obat/Index.vue"),              meta: { pageTitle: "Master Obat" } },
             { path: "master/jadwal",            name: "superadmin-jadwal",           component: () => import("@/pages/superadmin/master/jadwal/Index.vue"),           meta: { pageTitle: "Jadwal Dokter" } },
             { path: "master/jadwal/create",     name: "superadmin-jadwal-create",    component: () => import("@/pages/superadmin/master/jadwal/Create.vue"),          meta: { pageTitle: "Tambah Jadwal" } },
             { path: "master/jadwal/:id/edit",   name: "superadmin-jadwal-edit",      component: () => import("@/pages/superadmin/master/jadwal/Edit.vue"),            meta: { pageTitle: "Edit Jadwal" } },
