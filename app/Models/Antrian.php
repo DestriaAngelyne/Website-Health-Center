@@ -5,6 +5,7 @@ use App\Events\AntrianDipanggil;
 use App\Events\AntrianSelesai;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 class Antrian extends Model
 {
     protected $table = 'antrian';
@@ -63,6 +64,12 @@ class Antrian extends Model
     public function dokter(): BelongsTo
     {
         return $this->belongsTo(Dokter::class, 'dokter_id');
+    }
+
+    // Relasi ke ResepObat (resep bersifat opsional, boleh kosong)
+    public function resepObat(): HasMany
+    {
+        return $this->hasMany(ResepObat::class, 'antrian_id');
     }
 
     // Relasi ke SesiAntrian
