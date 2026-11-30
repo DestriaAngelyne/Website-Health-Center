@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Data obat DEMONSTRASI untuk UKK. Hanya kode, nama, dan satuan;
  * bukan rekomendasi klinis dan tidak memuat dosis.
- * Aman dijalankan berulang (updateOrInsert per kode_obat).
+ * Aman dijalankan berulang: obat yang kodenya sudah ada dilewati (insertOrIgnore), sehingga nama, satuan, dan status aktif tidak ditimpa.
  */
 class ObatSeeder extends Seeder
 {
@@ -33,10 +33,10 @@ class ObatSeeder extends Seeder
         ];
 
         foreach ($data as [$kode, $nama, $satuan]) {
-            DB::table('obat')->updateOrInsert(
-                ['kode_obat' => $kode],
-                ['nama_obat' => $nama, 'satuan' => $satuan, 'aktif' => true, 'created_at' => now(), 'updated_at' => now()]
-            );
+            DB::table('obat')->insertOrIgnore([
+                'kode_obat' => $kode, 'nama_obat' => $nama, 'satuan' => $satuan,
+                'aktif' => true, 'created_at' => now(), 'updated_at' => now(),
+            ]);
         }
     }
 }

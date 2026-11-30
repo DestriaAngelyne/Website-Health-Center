@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             PoliSeeder::class,      // 2. poli (karena dokter butuh poli_id)
             DokterSeeder::class,    // 3. dokter
             PasienSeeder::class,    // 4. pasien
+            ObatSeeder::class,      // 5. obat demo (master obat untuk resep dokter)
         ]);
     }
 }
