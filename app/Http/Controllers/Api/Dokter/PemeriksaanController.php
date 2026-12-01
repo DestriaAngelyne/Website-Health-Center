@@ -62,9 +62,11 @@ class PemeriksaanController extends Controller
         ];
     }
 
-    /** Ganti seluruh resep antrean ini (dipanggil di dalam transaksi). nama_obat disalin dari master. */
+    /** Ganti seluruh resep antrean ini (dipanggil di dalam transaksi). nama_obat lama dipertahankan; obat baru disalin dari master. */
     private function sinkronResep(Antrian $antrian, array $items): void
     {
+        // Snapshot nama obat yang sudah tersimpan dipertahankan; hanya obat baru yang disalin dari master.
+        $lama = $antrian->resepObat()->get()->keyBy('obat_id');
         $antrian->resepObat()->delete();
         if (! $items) {
             return;
@@ -76,7 +78,7 @@ class PemeriksaanController extends Controller
             $obat = $master[$item['obat_id']];
             $antrian->resepObat()->create([
                 'obat_id'      => $obat->id,
-                'nama_obat'    => $obat->nama_obat,
+                'nama_obat'    => $lama->get($obat->id)?->nama_obat ?? $obat->nama_obat,
                 'dosis'        => $item['dosis'],
                 'jumlah'       => $item['jumlah'],
                 'aturan_pakai' => $item['aturan_pakai'],
