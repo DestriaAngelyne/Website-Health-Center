@@ -26,11 +26,14 @@ class PemeriksaanController extends Controller
     }
 
     /** Resep bersifat opsional: kunci "resep" boleh tidak dikirim atau berisi array kosong. */
-    private function aturanResep(): array
+    private function aturanResep(Antrian $antrian): array
     {
+        // Obat nonaktif tetap sah jika sudah ada di resep antrean ini (bukan penambahan baru).
+        $tercatat = $antrian->resepObat->pluck('obat_id')->filter()->values()->all();
+
         return [
             'resep'                => ['sometimes', 'array', 'max:20'],
-            'resep.*.obat_id'      => ['required', 'integer', 'distinct', Rule::exists('obat', 'id')->where('aktif', true)],
+            'resep.*.obat_id'      => ['required', 'integer', 'distinct', Rule::exists('obat', 'id')->where(fn ($q) => $q->where('aktif', true)->orWhereIn('id', $tercatat))],
             'resep.*.dosis'        => ['required', 'string', 'max:100'],
             'resep.*.jumlah'       => ['required', 'integer', 'min:1', 'max:999'],
             'resep.*.aturan_pakai' => ['required', 'string', 'max:255'],
@@ -167,7 +170,7 @@ class PemeriksaanController extends Controller
         $antrian = $this->antrianMilik($request, $id);
 
         $data = $request->validate(
-            array_merge(['catatan_dokter' => 'nullable|string|max:2000'], $this->aturanResep()),
+            array_merge(['catatan_dokter' => 'nullable|string|max:2000'], $this->aturanResep($antrian)),
             $this->pesanResep()
         );
 
@@ -198,7 +201,7 @@ class PemeriksaanController extends Controller
         $antrian = $this->antrianMilik($request, $id);
 
         $data = $request->validate(
-            array_merge(['catatan_dokter' => 'required|string|max:2000'], $this->aturanResep()),
+            array_merge(['catatan_dokter' => 'required|string|max:2000'], $this->aturanResep($antrian)),
             array_merge(['catatan_dokter.required' => 'Catatan pemeriksaan wajib diisi.'], $this->pesanResep())
         );
 
