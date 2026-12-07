@@ -23,7 +23,7 @@ class AntrianStatusController extends Controller
         }
 
         // Cari antrian berdasarkan nomor_display atau gabungan kode+nomor
-        $antrian = Antrian::with(['sesiAntrian.dokter', 'sesiAntrian.poli', 'pasien'])
+        $antrian = Antrian::with(['sesiAntrian.dokter', 'sesiAntrian.poli'])
             ->whereDate('tanggal', today())
             ->where(function ($q) use ($nomor) {
                 // Format: F-001 → kode_antrian=F, nomor_antrian=1
@@ -45,7 +45,6 @@ class AntrianStatusController extends Controller
         $sesi   = $antrian->sesiAntrian;
         $dokter = $sesi?->dokter;
         $poli   = $sesi?->poli;
-        $pasien = $antrian->pasien;
 
         // Hitung posisi dalam antrian (berapa yang masih menunggu di depan)
         $posisi = null;
@@ -70,15 +69,11 @@ class AntrianStatusController extends Controller
         return response()->json([
             'data' => [
                 // Identitas antrian
-                'id'             => $antrian->id,
                 'nomor_antrian'  => $antrian->nomor_antrian,
                 'kode_antrian'   => $antrian->kode_antrian,
                 'nomor_display'  => $antrian->kode_antrian . '-' . str_pad($antrian->nomor_antrian, 3, '0', STR_PAD_LEFT),
                 'status'         => $antrian->status,
                 'jaminan'        => $antrian->jenis_pasien === 'bpjs' ? 'BPJS' : 'Umum',
-
-                // Info pasien (nama saja, tidak expose data sensitif)
-                'nama_pasien'    => $pasien?->nama_lengkap ?? $pasien?->nama ?? '-',
 
                 // Info sesi & jadwal
                 'tanggal'        => $sesi?->tanggal,

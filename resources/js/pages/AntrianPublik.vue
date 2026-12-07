@@ -125,10 +125,6 @@
                   <span class="badge-jaminan">{{ hasil.jaminan ?? '-' }}</span>
                 </span>
               </div>
-              <div class="detail-item">
-                <span class="detail-label">Nama Pasien</span>
-                <span class="detail-value">{{ hasil.nama_pasien ?? hasil.pasien?.nama ?? '-' }}</span>
-              </div>
             </div>
           </div>
 
