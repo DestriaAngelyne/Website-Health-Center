@@ -1,24 +1,25 @@
 <?php
-
 namespace App\Http\Controllers\Api\Auth;
-
 use App\Http\Controllers\Controller;
 use App\Models\Pasien;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rules\Password;
-
 class RegisterController extends Controller
 {
+    /** Pesan yang sama untuk semua penolakan NIK, supaya tidak membocorkan apakah NIK ada di database. */
+    private const PESAN_HUBUNGI_LOKET = 'Data tidak dapat didaftarkan secara mandiri. Silakan hubungi atau datang ke loket puskesmas untuk bantuan.';
+
     public function register(Request $request)
     {
         $request->validate([
             'name'                  => 'required|string|max:255',
             'email'                 => 'required|email|unique:users,email',
             'password'              => ['required', 'confirmed', Password::min(8)],
-            'nik'                   => 'required|digits:16|unique:users,username',
+            'nik'                   => 'required|digits:16',
             'no_hp'                 => 'required|string|max:20',
             'tanggal_lahir'         => 'required|date|before:today',
             'jenis_kelamin'         => 'required|in:L,P',
@@ -32,7 +33,6 @@ class RegisterController extends Controller
             'password.min'          => 'Kata sandi minimal 8 karakter.',
             'nik.required'          => 'NIK wajib diisi.',
             'nik.digits'            => 'NIK harus 16 digit.',
-            'nik.unique'            => 'NIK sudah terdaftar.',
             'no_hp.required'        => 'Nomor telepon wajib diisi.',
             'tanggal_lahir.required'=> 'Tanggal lahir wajib diisi.',
             'tanggal_lahir.before'  => 'Tanggal lahir tidak valid.',
@@ -40,10 +40,14 @@ class RegisterController extends Controller
             'jenis_kelamin.in'      => 'Jenis kelamin tidak valid.',
         ]);
 
-        DB::beginTransaction();
+        // Registrasi publik tidak pernah boleh menyentuh data pasien yang sudah ada.
+        // Pasien lama dibuatkan akun oleh petugas loket (role admin).
+        if ($this->nikSudahTercatat($request->nik)) {
+            return $this->tolakNik();
+        }
 
+        DB::beginTransaction();
         try {
-            // Buat akun user dengan role pasien
             $user = User::create([
                 'name'      => $request->name,
                 'email'     => $request->email,
@@ -54,39 +58,49 @@ class RegisterController extends Controller
                 'is_active' => true,
             ]);
 
-            // Cek apakah NIK sudah ada di tabel pasien (didaftarkan loket)
-            $pasien = Pasien::where('nik', $request->nik)->first();
-
-            if ($pasien) {
-                // Hubungkan akun ke data pasien yang sudah ada
-                $pasien->update(['user_id' => $user->id]);
-            } else {
-                // Buat data pasien baru (belum pernah ke loket)
-                Pasien::create([
-                    'user_id'       => $user->id,
-                    'nik'           => $request->nik,
-                    'nama'          => $request->name,
-                    'tanggal_lahir' => $request->tanggal_lahir,
-                    'jenis_kelamin' => $request->jenis_kelamin,
-                    'no_hp'         => $request->no_hp,
-                    'no_rm'         => $this->generateNoRM(),
-                ]);
-            }
+            Pasien::create([
+                'user_id'       => $user->id,
+                'nik'           => $request->nik,
+                'nama'          => $request->name,
+                'tanggal_lahir' => $request->tanggal_lahir,
+                'jenis_kelamin' => $request->jenis_kelamin,
+                'no_hp'         => $request->no_hp,
+                'no_rm'         => $this->generateNoRM(),
+            ]);
 
             DB::commit();
 
             return response()->json([
                 'message' => 'Akun berhasil dibuat. Silakan masuk menggunakan email dan kata sandi Anda.',
             ], 201);
-
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+
+            // Dua permintaan bersamaan dengan NIK yang sama: yang kalah ditolak dengan pesan yang sama.
+            if ($this->nikSudahTercatat($request->nik)) {
+                return $this->tolakNik();
+            }
+
+            Log::error('Registrasi pasien gagal', ['exception' => $e]);
 
             return response()->json([
                 'message' => 'Terjadi kesalahan saat membuat akun. Silakan coba lagi.',
-                'error'   => $e->getMessage(), // hapus baris ini di production
             ], 500);
         }
+    }
+
+    private function nikSudahTercatat(string $nik): bool
+    {
+        return Pasien::withTrashed()->where('nik', $nik)->exists()
+            || User::withTrashed()->where('username', $nik)->exists();
+    }
+
+    private function tolakNik()
+    {
+        return response()->json([
+            'message' => self::PESAN_HUBUNGI_LOKET,
+            'errors'  => ['nik' => [self::PESAN_HUBUNGI_LOKET]],
+        ], 422);
     }
 
     /**
@@ -100,10 +114,8 @@ class RegisterController extends Controller
         $last    = Pasien::where('no_rm', 'like', "{$prefix}%")
                          ->orderBy('no_rm', 'desc')
                          ->value('no_rm');
-
         $lastNum = $last ? (int) substr($last, -6) : 0;
         $newNum  = str_pad($lastNum + 1, 6, '0', STR_PAD_LEFT);
-
         return "{$prefix}{$newNum}";
     }
 }

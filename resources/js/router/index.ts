@@ -132,6 +132,14 @@ const routes: Array<RouteRecordRaw> = [
         ],
     },
 
+    // Ganti password wajib (tanpa layout karena menu memanggil API yang diblokir)
+    {
+        path: "/pasien/ganti-password",
+        name: "pasien-ganti-password",
+        component: () => import("@/pages/pasien/GantiPassword.vue"),
+        meta: { requiresAuth: true, role: "pasien", pageTitle: "Ganti Password" },
+    },
+
     // â”€â”€ Display Publik â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     {
         path: "/display",
@@ -194,6 +202,16 @@ router.beforeEach(async (to, from, next) => {
 
         if (to.meta.role && authStore.user.role !== to.meta.role) {
             return next(roleRedirect[authStore.user.role] ?? '/login');
+        }
+
+        if (authStore.user.role === 'pasien') {
+            const wajibGanti = !!authStore.user.must_change_password;
+            if (wajibGanti && to.name !== 'pasien-ganti-password') {
+                return next({ name: 'pasien-ganti-password' });
+            }
+            if (!wajibGanti && to.name === 'pasien-ganti-password') {
+                return next('/pasien/dashboard');
+            }
         }
 
         return next();

@@ -149,6 +149,7 @@ class ForgotPasswordController extends Controller
         // Update password
         $user = User::where('email', $request->email)->first();
         $user->password = Hash::make($request->password);
+        $user->must_change_password = false;
         $user->save();
 
         // Hapus OTP

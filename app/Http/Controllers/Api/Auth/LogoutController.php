@@ -30,6 +30,7 @@ class LogoutController extends Controller
                 'role'     => $user->role,
                 'foto'     => $user->foto,
                 'no_hp'    => $user->no_hp,
+                'must_change_password' => (bool) $user->must_change_password,
             ],
         ]);
     }

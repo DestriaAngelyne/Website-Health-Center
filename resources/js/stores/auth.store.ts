@@ -12,6 +12,7 @@ interface User {
     foto: string | null
     foto_url: string | null   // ← URL lengkap foto profil dari backend
     no_hp: string | null
+    must_change_password?: boolean
 }
 
 export const useAuthStore = defineStore('auth', () => {

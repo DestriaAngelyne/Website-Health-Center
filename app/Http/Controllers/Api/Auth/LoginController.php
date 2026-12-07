@@ -47,8 +47,11 @@ class LoginController extends Controller
                 'role'     => $user->role,
                 'foto'     => $user->foto,
                 'no_hp'    => $user->no_hp,
+                'must_change_password' => (bool) $user->must_change_password,
             ],
-            'redirect' => $this->getRedirectByRole($user->role),
+            'redirect' => ($user->must_change_password && $user->role === 'pasien')
+                ? '/pasien/ganti-password'
+                : $this->getRedirectByRole($user->role),
         ]);
     }
 

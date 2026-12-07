@@ -60,10 +60,81 @@
                     @click="daftarPasien(p)" title="Daftarkan ke antrian">
                     <i class="ki-outline ki-notepad-edit fs-5"></i>
                   </button>
+                  <button v-if="!p.punya_akun" class="btn btn-light-success btn-sm ms-2"
+                    @click="bukaBuatAkun(p)" title="Buatkan akun login untuk pasien ini">
+                    Buatkan akun
+                  </button>
+                  <span v-else class="badge badge-light-success fs-9 ms-2">Punya akun</span>
                 </td>
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal buatkan akun pasien lama (diisi petugas setelah memeriksa identitas langsung) -->
+    <div v-if="modalAkun" class="modal-overlay" @click.self="!hasilAkun && tutupModalAkun()">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h4 class="fw-bold fs-5">{{ hasilAkun ? 'Akun Berhasil Dibuat' : 'Buatkan Akun Pasien' }}</h4>
+          <button v-if="!hasilAkun" class="btn btn-icon btn-light btn-sm" @click="tutupModalAkun">
+            <i class="ki-outline ki-cross fs-4"></i>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="p-4 bg-light-primary rounded-2 mb-5">
+            <div class="fw-bold text-gray-900">{{ modalAkun.nama }}</div>
+            <div class="text-gray-500 fs-8">RM: {{ modalAkun.no_rm }}</div>
+          </div>
+
+          <div v-if="!hasilAkun">
+            <div v-if="errAkun.umum" class="alert alert-danger py-3 fs-7">{{ errAkun.umum }}</div>
+            <label class="form-label fw-semibold required mb-2">Email pasien</label>
+            <input v-model.trim="formAkun.email" type="email" autocomplete="off"
+              class="form-control form-control-solid mb-1" placeholder="nama@contoh.com"/>
+            <div v-if="errAkun.email" class="text-danger fs-8 mb-1">{{ errAkun.email }}</div>
+            <div class="text-gray-500 fs-8 mb-5">
+              Bacakan email ini kepada pasien sebelum menyimpan. Email yang salah ketik dapat
+              dipakai orang lain untuk mengambil alih akun lewat Lupa Password.
+            </div>
+            <label class="d-flex align-items-start gap-2 cursor-pointer">
+              <input v-model="formAkun.identitas_diperiksa" type="checkbox" class="form-check-input mt-1"/>
+              <span class="fs-7 text-gray-800">
+                Identitas pasien sudah saya periksa langsung (kartu identitas asli).
+              </span>
+            </label>
+            <div v-if="errAkun.identitas" class="text-danger fs-8 mt-1">{{ errAkun.identitas }}</div>
+          </div>
+
+          <div v-else>
+            <div class="alert alert-warning py-3 fs-7">
+              Password hanya ditampilkan sekali dan tidak dapat dilihat lagi. Berikan langsung kepada
+              pasien. Pasien akan diminta menggantinya saat login pertama.
+            </div>
+            <div class="text-gray-500 fs-8">Email login</div>
+            <div class="fw-bold text-gray-900 mb-4">{{ hasilAkun.email }}</div>
+            <div class="text-gray-500 fs-8">Password sementara</div>
+            <div class="d-flex align-items-center gap-3">
+              <div class="fw-bold fs-3 text-gray-900" style="font-family:monospace;user-select:all">
+                {{ hasilAkun.password }}
+              </div>
+              <button class="btn btn-light-primary btn-sm" @click="salinPassword">
+                {{ tersalin ? 'Tersalin' : 'Salin' }}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <template v-if="!hasilAkun">
+            <button class="btn btn-light" @click="tutupModalAkun">Batal</button>
+            <button class="btn btn-primary" @click="submitAkun"
+              :disabled="!formAkun.email || !formAkun.identitas_diperiksa || loadingAkun">
+              <span v-if="!loadingAkun">Buatkan Akun</span>
+              <span v-else><span class="spinner-border spinner-border-sm me-1"></span>Menyimpan...</span>
+            </button>
+          </template>
+          <button v-else class="btn btn-primary" @click="tutupModalAkun">Selesai</button>
         </div>
       </div>
     </div>
@@ -140,10 +211,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/services/api'
-import { Loading } from 'element-plus/es/components/loading/src/service.mjs'
 
 const router       = useRouter()
 const loading      = ref(false)
@@ -198,6 +268,59 @@ async function submitModal() {
     alert(e.response?.data?.message ?? 'Gagal mendaftarkan.')
   } finally { loadingDaftar.value = false }
 }
+
+// ── Buatkan akun untuk pasien lama (hanya petugas admin) ──────────────────────
+const modalAkun   = ref<any>(null)
+const formAkun    = ref({ email: '', identitas_diperiksa: false })
+const errAkun     = ref({ umum: '', email: '', identitas: '' })
+const loadingAkun = ref(false)
+const hasilAkun   = ref<{ email: string; password: string } | null>(null)
+const tersalin    = ref(false)
+
+function bukaBuatAkun(p: any) {
+  modalAkun.value = p
+  formAkun.value  = { email: '', identitas_diperiksa: false }
+  errAkun.value   = { umum: '', email: '', identitas: '' }
+  hasilAkun.value = null
+  tersalin.value  = false
+}
+
+function tutupModalAkun() {
+  hasilAkun.value = null // password dihapus dari memori komponen
+  modalAkun.value = null
+  tersalin.value  = false
+}
+
+async function submitAkun() {
+  if (!modalAkun.value || loadingAkun.value) return
+  errAkun.value = { umum: '', email: '', identitas: '' }
+  loadingAkun.value = true
+  try {
+    const res = await api.post(`/admin/pasien/${modalAkun.value.id}/akun`, {
+      email: formAkun.value.email,
+      identitas_diperiksa: formAkun.value.identitas_diperiksa,
+    })
+    modalAkun.value.punya_akun = true
+    hasilAkun.value = { email: res.data.data.email, password: res.data.data.password }
+  } catch (e: any) {
+    const err = e.response?.data?.errors
+    errAkun.value = {
+      email    : err?.email?.[0] ?? '',
+      identitas: err?.identitas_diperiksa?.[0] ?? '',
+      umum     : err ? '' : (e.response?.data?.message ?? 'Gagal membuat akun.'),
+    }
+  } finally { loadingAkun.value = false }
+}
+
+async function salinPassword() {
+  if (!hasilAkun.value) return
+  try {
+    await navigator.clipboard.writeText(hasilAkun.value.password)
+    tersalin.value = true
+  } catch { tersalin.value = false }
+}
+
+onBeforeUnmount(() => { hasilAkun.value = null })
 
 onMounted(async () => {
     loading.value = true

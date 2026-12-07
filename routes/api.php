@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\Master\JadwalController;
 
 // Loket → Admin Operasional (mengurus operasional)
 use App\Http\Controllers\Api\Loket\AntrianController as AdminAntrianController;
+use App\Http\Controllers\Api\Loket\AkunPasienController as AdminAkunPasienController;
 
 // Perawat → Admin Operasional (mengurus operasional)
 use App\Http\Controllers\Api\Perawat\DashboardController as AdminDashboardOperasionalController;
@@ -149,6 +150,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post ('pendaftaran/pasien-baru', [AdminAntrianController::class, 'pasienBaru']);
         Route::patch('antrian/{id}/batalkan',  [AdminAntrianController::class, 'batalkan']);
         Route::get  ('pasien/cari',             [AdminAntrianController::class, 'cariPasien']);
+        Route::post ('pasien/{id}/akun',        [AdminAkunPasienController::class, 'store'])->whereNumber('id');
 
         // Antrian Poli (former perawat)
         Route::get  ('antrian/poli',              [AdminAntrianPoliController::class, 'index']);
