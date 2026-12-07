@@ -16,10 +16,11 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import icons from "@/core/helpers/kt-icon/icons.json";
+import iconsJson from "@/core/helpers/kt-icon/icons.json";
 import { useConfigStore } from "@/stores/config";
 
 const store = useConfigStore();
+const icons = iconsJson as Record<string, number>;
 
 const props = defineProps({
   iconName: { type: String, default: "", required: true },

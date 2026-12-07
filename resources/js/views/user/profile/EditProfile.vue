@@ -484,9 +484,9 @@ export default defineComponent({
 
     const form = reactive({
       name:      userStore.user?.name     || "",
-      username:  userStore.user?.username || "",
+      username:  (userStore.user as any)?.username || "",
       email:     userStore.user?.email    || "",
-      phone:     userStore.user?.phone    || "",
+      phone:     (userStore.user as any)?.phone    || "",
       role:      userStore.user?.role     || "user",
       bio:       "",
       birthdate: "",

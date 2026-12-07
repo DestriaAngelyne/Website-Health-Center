@@ -110,7 +110,7 @@
                 <div class="d-flex align-items-center gap-3">
                   <div class="d-flex align-items-center justify-content-center rounded" style="width: 48px; height: 48px;" :style="`background: ${c.iconBg};`">
                     <img v-if="c.imgIcon" :src="c.imgIcon" :alt="c.name" style="width: 28px; height: 28px; object-fit: contain;" />
-                    <i v-else :class="`ki-duotone ki-${c.icon} fs-2`" :style="`color: ${c.iconColor};`"><span class="path1"></span><span class="path2"></span></i>
+                    <i v-else :class="`ki-duotone ki-${(c as any).icon} fs-2`" :style="`color: ${c.iconColor};`"><span class="path1"></span><span class="path2"></span></i>
                   </div>
                   <span class="fw-semibold text-gray-400 fs-6">{{ c.name }}</span>
                 </div>
