@@ -192,7 +192,7 @@
             <label class="form-label">Pilih Dokter</label>
             <div v-if="loadingDokter" class="loading-center" style="padding:20px 0"><span class="spinner spinner-dark"></span></div>
             <div v-else-if="dokterList.length === 0" class="empty-inline">
-              <template v-if="form.poli_id < 0">Poli spesialis ini belum tersedia di puskesmas ini.</template>
+              <template v-if="Number(form.poli_id) < 0">Poli spesialis ini belum tersedia di puskesmas ini.</template>
               <template v-else>Tidak ada dokter tersedia untuk poli ini.</template>
             </div>
             <div v-else class="dokter-list">

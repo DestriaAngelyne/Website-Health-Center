@@ -1,7 +1,7 @@
 <template>
   <div class="page">
 
-    <!-- â•â• TOPBAR â•â• -->
+    <!-- ══ TOPBAR ══ -->
     <div class="topbar">
       <div class="topbar-left">
         <h1 class="page-title">Dashboard</h1>
@@ -10,7 +10,7 @@
 
     </div>
 
-    <!-- â•â• STAT CARDS â•â• -->
+    <!-- ══ STAT CARDS ══ -->
     <div class="stats-grid">
       <div class="stat-card" v-for="(s, i) in statCards" :key="i"
            :style="{ '--delay': i * 0.06 + 's', '--accent': s.color }">
@@ -25,7 +25,7 @@
       </div>
     </div>
 
-    <!-- â•â• MID SECTION â•â• -->
+    <!-- ══ MID SECTION ══ -->
     <div class="mid-grid">
 
       <!-- Antrian Per Poli -->
@@ -82,7 +82,7 @@
       </div>
     </div>
 
-    <!-- â•â• GRAFIK â•â• -->
+    <!-- ══ GRAFIK ══ -->
     <div class="panel">
       <div class="panel-head">
         <div class="panel-head-left">
@@ -108,7 +108,7 @@
       </div>
     </div>
 
-    <!-- â•â• TABLE â•â• -->
+    <!-- ══ TABLE ══ -->
     <div class="panel" style="margin-bottom:0">
       <div class="panel-head">
         <div class="panel-head-left">
@@ -262,7 +262,7 @@ onUnmounted(() => clearInterval(timer))
   color: var(--text);
 }
 
-/* â•â• TOPBAR â•â• */
+/* ══ TOPBAR ══ */
 .topbar {
   display: flex; justify-content: space-between; align-items: flex-start;
   margin-bottom: 2rem; gap: 1rem;
@@ -274,7 +274,7 @@ onUnmounted(() => clearInterval(timer))
 
 
 
-/* â•â• STAT CARDS â•â• */
+/* ══ STAT CARDS ══ */
 .stats-grid {
   display: grid; grid-template-columns: repeat(4, 1fr);
   gap: 1rem; margin-bottom: 1.25rem;
@@ -294,10 +294,10 @@ onUnmounted(() => clearInterval(timer))
 .stat-num   { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
 .stat-label { font-size: 0.85rem; color: var(--text2); font-weight: 500; white-space: nowrap; }
 
-/* â•â• MID GRID â•â• */
+/* ══ MID GRID ══ */
 .mid-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; margin-bottom: 1.1rem; }
 
-/* â•â• PANELS â•â• */
+/* ══ PANELS ══ */
 .panel {
   background: var(--surface); border: 1.5px solid var(--border);
   border-radius: 14px; overflow: hidden;
@@ -319,7 +319,7 @@ onUnmounted(() => clearInterval(timer))
 .empty { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; color: var(--text3); padding: 1rem 0; }
 .empty svg { opacity: .4; } .empty p { margin: 0; font-size: 0.95rem; }
 
-/* â•â• POLI LIST â•â• */
+/* ══ POLI LIST ══ */
 .poli-list { display: flex; flex-direction: column; gap: 1.1rem; }
 .poli-row  { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; }
 .poli-name  { font-size: 0.925rem; font-weight: 600; }
@@ -327,7 +327,7 @@ onUnmounted(() => clearInterval(timer))
 .progress-bg   { background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; height: 7px; overflow: hidden; }
 .progress-fill { height: 100%; border-radius: 999px; transition: width .6s ease; }
 
-/* â•â• MENU CARDS â•â• */
+/* ══ MENU CARDS ══ */
 .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
 .menu-card {
   display: flex; align-items: center; gap: 0.8rem;
@@ -340,7 +340,7 @@ onUnmounted(() => clearInterval(timer))
 .menu-arrow { color: var(--text3); opacity: 0; transition: opacity .18s, transform .18s, color .18s; }
 .menu-card:hover .menu-arrow { opacity: 1; transform: translateX(3px); color: var(--mc, #0d9488); }
 
-/* â•â• CHART â•â• */
+/* ══ CHART ══ */
 .chart-wrap { overflow-x: auto; }
 .chart-bars { display: flex; align-items: flex-end; gap: 0.6rem; height: 160px; min-width: 300px; }
 .chart-col  { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; }
@@ -349,7 +349,7 @@ onUnmounted(() => clearInterval(timer))
 .chart-bar  { width: 100%; min-height: 4px; border-radius: 5px 5px 0 0; background: linear-gradient(to top, #0f766e, #0d9488); transition: height .5s cubic-bezier(.4,0,.2,1); }
 .chart-label { font-size: 0.71rem; color: var(--text3); text-align: center; white-space: nowrap; font-weight: 500; }
 
-/* â•â• TABLE â•â• */
+/* ══ TABLE ══ */
 .loading-row { display: flex; align-items: center; justify-content: center; gap: 0.875rem; padding: 3.5rem; color: var(--text3); font-size: 0.95rem; }
 .spinner { width: 24px; height: 24px; border: 2.5px solid var(--border); border-top-color: #0d9488; border-radius: 50%; animation: spin .7s linear infinite; flex-shrink: 0; }
 .table-wrap { overflow-x: auto; }
@@ -373,7 +373,7 @@ onUnmounted(() => clearInterval(timer))
 .st-done   { background: var(--surface2); color: var(--text3); border: 1px solid var(--border); }
 .st-cancel { background: rgba(239,68,68,.12);   color: #dc2626; }
 
-/* â•â• RESPONSIVE â•â• */
+/* ══ RESPONSIVE ══ */
 @media (max-width: 1100px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 900px)  { .mid-grid { grid-template-columns: 1fr; } .page { padding: 1.5rem; } }
 @media (max-width: 600px)  {

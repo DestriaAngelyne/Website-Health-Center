@@ -170,13 +170,13 @@
 
 <script lang="ts">
 import { defineComponent, ref, reactive } from "vue";
-import { useRouter } from "vue-router";
-import { useAuthStore } from "@/stores/auth";
+
+import { useAuthStore } from "@/stores/auth.store";
 
 export default defineComponent({
   name: "LoginPage",
   setup() {
-    const router = useRouter();
+
     const authStore = useAuthStore();
 
     const state = ref<"form" | "processing" | "confirmed">("form");
@@ -212,7 +212,7 @@ export default defineComponent({
       try {
         await authStore.login(form.email, form.password);
         state.value = "confirmed";
-        setTimeout(() => router.push({ name: "dashboard" }), 1800);
+
       } catch (err: any) {
         state.value = "form";
         isLoading.value = false;

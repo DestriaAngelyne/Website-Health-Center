@@ -353,7 +353,7 @@ async function batalkanAntrian() {
     try {
         await api.patch(`/pasien/pendaftaran/${antrianAktif.value.id}/batalkan`)
         antrianAktif.value = null
-    } catch {}
+    } catch { /* diabaikan */ }
     finally { loadingBatal.value = false }
 }
 

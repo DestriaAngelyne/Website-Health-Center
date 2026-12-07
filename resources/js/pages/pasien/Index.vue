@@ -66,6 +66,19 @@
                         </tr>
                     </tbody>
                 </table>
+                <div v-if="!isLoading && totalPage > 1" class="d-flex flex-stack flex-wrap pt-6">
+                    <div class="fs-6 fw-semibold text-gray-700">
+                        Halaman {{ page }} dari {{ totalPage }} ({{ total }} kunjungan)
+                    </div>
+                    <ul class="pagination">
+                        <li class="page-item" :class="{ disabled: page <= 1 }">
+                            <a href="#" class="page-link" @click.prevent="page > 1 && changePage(page - 1)">Sebelumnya</a>
+                        </li>
+                        <li class="page-item" :class="{ disabled: page >= totalPage }">
+                            <a href="#" class="page-link" @click.prevent="page < totalPage && changePage(page + 1)">Berikutnya</a>
+                        </li>
+                    </ul>
+                </div>
             </div>
         </div>
 

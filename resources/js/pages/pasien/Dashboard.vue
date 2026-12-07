@@ -399,7 +399,7 @@ async function loadProfil() {
     try {
         const res = await api.get('/pasien/profil')
         Object.assign(profil.value, res.data.data)
-    } catch {}
+    } catch { /* diabaikan: profil opsional */ }
     finally { loadingProfil.value = false }
 }
 

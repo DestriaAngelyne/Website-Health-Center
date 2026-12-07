@@ -179,7 +179,7 @@
                         placeholder="Pilih tanggal lahir"
                         format="DD/MM/YYYY"
                         value-format="YYYY-MM-DD"
-                        :disabled-date="(d) => d.getTime() > Date.now()"
+                        :disabled-date="disabledFutureDate"
                         :default-value="new Date(2000, 0, 1)"
                         :clearable="false"
                         popper-class="dp-register"
@@ -383,6 +383,9 @@ export default defineComponent({
       return valid;
     }
 
+    function disabledFutureDate(d: Date) {
+      return d.getTime() > Date.now();
+    }
     function goToStep2() {
       if (validateStep1()) currentStep.value = 2;
     }
@@ -415,7 +418,11 @@ export default defineComponent({
         isLoading.value = false;
         const data = err?.response?.data;
         if (data?.errors) {
-          Object.assign(errors, data.errors);
+          const peta: Record<string, string> = { no_hp: "phone", password_confirmation: "confirmPassword" };
+          for (const [k, v] of Object.entries(data.errors)) {
+            const key = peta[k] ?? k;
+            if (key in errors) (errors as Record<string, string>)[key] = Array.isArray(v) ? String(v[0]) : String(v);
+          }
           if (data.errors.email || data.errors.password || data.errors.name) {
             currentStep.value = 1;
           }
@@ -447,7 +454,7 @@ export default defineComponent({
       focusedField, showPassword, showConfirm, isLoading,
       logoGrahaMedika,
       strengthLevel, strengthColor, strengthLabel,
-      goToStep2, handleRegister, getConfettiStyle,
+      goToStep2, handleRegister, getConfettiStyle, disabledFutureDate,
     };
   },
 });

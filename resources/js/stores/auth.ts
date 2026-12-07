@@ -11,7 +11,7 @@ export interface User {
   role: string;
 }
 
-export const useAuthStore = defineStore("auth", () => {
+export const useAuthStore = defineStore("auth-legacy", () => {
   const errors = ref({});
   const user = ref<User>({} as User);
   const isAuthenticated = ref(!!JwtService.getToken());

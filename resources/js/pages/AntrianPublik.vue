@@ -46,12 +46,12 @@
                 type="text"
                 class="search-input"
                 placeholder="Contoh: F-001"
-                @keyup.enter="cariAntrian"
+                @keyup.enter="cariAntrian()"
                 @input="nomorInput = nomorInput.toUpperCase()"
               />
               <button v-if="nomorInput" @click="nomorInput = ''; hasil = null; errorCari = ''" class="search-clear">×</button>
             </div>
-            <button class="search-btn" @click="cariAntrian" :disabled="loadingCari || !nomorInput.trim()">
+            <button class="search-btn" @click="cariAntrian()" :disabled="loadingCari || !nomorInput.trim()">
               <span v-if="!loadingCari">
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;display:inline;vertical-align:middle;margin-right:5px"><circle cx="9" cy="9" r="5"/><path d="M15 15l-3-3"/></svg>
                 Cari
@@ -148,7 +148,7 @@
 
           <!-- REFRESH -->
           <div class="refresh-wrap">
-            <button class="btn-refresh" @click="cariAntrian" :disabled="loadingCari">
+            <button class="btn-refresh" @click="cariAntrian()" :disabled="loadingCari">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M4 4v5h5M16 16v-5h-5M4 9a8 8 0 0113.5-4M16 11a8 8 0 01-13.5 4"/></svg>
               Perbarui Status
             </button>
