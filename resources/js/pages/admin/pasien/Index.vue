@@ -341,7 +341,7 @@ onMounted(async () => {
   z-index: 9999; display: flex; align-items: center; justify-content: center;
 }
 .modal-box {
-  background: white; border-radius: 16px; width: 100%; max-width: 480px;
+  background: var(--bs-body-bg); border-radius: 16px; width: 100%; max-width: 480px;
   max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.2);
 }
 .modal-header {
