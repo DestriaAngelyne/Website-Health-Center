@@ -184,7 +184,10 @@ class PemeriksaanController extends Controller
             if ($request->has('resep')) {
                 $this->sinkronResep($a, $data['resep'] ?? []);
             }
-            $a->update(['catatan_dokter' => $data['catatan_dokter'] ?? null]);
+            // Timpa catatan hanya bila field dikirim; null eksplisit berarti mengosongkan.
+            if (array_key_exists('catatan_dokter', $data)) {
+                $a->update(['catatan_dokter' => $data['catatan_dokter']]);
+            }
             return $a;
         });
 

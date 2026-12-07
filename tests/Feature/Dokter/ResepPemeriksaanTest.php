@@ -222,4 +222,30 @@ class ResepPemeriksaanTest extends TestCase
         $this->patchJson($this->url($siap), ['catatan_dokter' => 'uji', 'resep' => []])->assertStatus(422);
         $this->assertDatabaseHas('resep_obat', ['antrian_id' => $siap->id]);
     }
+
+    public function test_catatan_tidak_dikirim_tidak_menimpa_catatan_tersimpan(): void
+    {
+        $dokter = $this->buatDokter();
+        $antrian = $this->buatAntrian($dokter);
+        $antrian->forceFill(['catatan_dokter' => 'catatan awal'])->save();
+        $obat = $this->buatObat('Obat Aktif');
+        $this->sebagai($dokter);
+
+        $this->patchJson($this->url($antrian), ['resep' => [$this->baris($obat)]])->assertOk();
+
+        $this->assertDatabaseHas('antrian', ['id' => $antrian->id, 'catatan_dokter' => 'catatan awal']);
+        $this->assertDatabaseHas('resep_obat', ['antrian_id' => $antrian->id, 'obat_id' => $obat->id]);
+    }
+
+    public function test_catatan_null_eksplisit_mengosongkan_catatan(): void
+    {
+        $dokter = $this->buatDokter();
+        $antrian = $this->buatAntrian($dokter);
+        $antrian->forceFill(['catatan_dokter' => 'catatan awal'])->save();
+        $this->sebagai($dokter);
+
+        $this->patchJson($this->url($antrian), ['catatan_dokter' => null])->assertOk();
+
+        $this->assertDatabaseHas('antrian', ['id' => $antrian->id, 'catatan_dokter' => null]);
+    }
 }
