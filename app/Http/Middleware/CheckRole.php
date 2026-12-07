@@ -15,10 +15,22 @@ class CheckRole
             return response()->json(['message' => 'Unauthenticated.'], 401);
         }
 
+        if (! $user->is_active) {
+            return response()->json(['message' => 'Akun Anda tidak aktif. Hubungi administrator.'], 403);
+        }
+
         if (!in_array($user->role, $roles)) {
             return response()->json([
                 'message' => 'Anda tidak memiliki akses ke halaman ini.',
                 'role'    => $user->role,
+            ], 403);
+        }
+
+        if ($user->must_change_password
+            && ! ($request->isMethod('PUT') && $request->is('api/pasien/profil/password'))) {
+            return response()->json([
+                'message' => 'Anda harus mengganti password terlebih dahulu.',
+                'code'    => 'PASSWORD_CHANGE_REQUIRED',
             ], 403);
         }
 

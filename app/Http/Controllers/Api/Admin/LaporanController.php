@@ -14,6 +14,7 @@ class LaporanController extends Controller
     // GET /admin/laporan/harian?tanggal=2026-03-06
     public function harian(Request $request)
     {
+        $request->validate(['tanggal' => 'nullable|date']);
         $tanggal = $request->tanggal
             ? Carbon::parse($request->tanggal)
             : Carbon::today();
@@ -98,6 +99,7 @@ class LaporanController extends Controller
     // GET /admin/laporan/bulanan?bulan=3&tahun=2026
     public function bulanan(Request $request)
     {
+        $request->validate(['bulan' => 'nullable|integer|between:1,12', 'tahun' => 'nullable|integer|between:2000,2100']);
         $bulan = $request->bulan ?? Carbon::now()->month;
         $tahun = $request->tahun ?? Carbon::now()->year;
 

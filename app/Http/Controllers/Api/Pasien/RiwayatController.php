@@ -22,7 +22,7 @@ class RiwayatController extends Controller
             return response()->json(['message' => 'Data pasien tidak ditemukan.'], 404);
         }
 
-        $limit = $request->query('limit', 10);
+        $limit = max(1, min((int) $request->query('limit', 10), 50));
 
         $riwayat = Antrian::with(['poli', 'dokter', 'sesiAntrian'])
             ->where('pasien_id', $pasien->id)

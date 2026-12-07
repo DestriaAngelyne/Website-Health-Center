@@ -95,7 +95,7 @@ class DaftarAntrianController extends Controller
             'poli_id'   => 'required|exists:poli,id',
             'dokter_id' => 'required|exists:dokter,id',
             'sesi_id'   => 'nullable|exists:sesi_antrian,id',
-            'tanggal'   => 'nullable|date',
+            'tanggal'   => 'nullable|date|after_or_equal:today',
             'jaminan'   => 'nullable|string|in:BPJS,Umum',
             'no_bpjs'   => 'nullable|string',
             'keluhan'   => 'required|string|max:500',
@@ -112,6 +112,9 @@ class DaftarAntrianController extends Controller
             ], 422);
         }
 
+        if (! Dokter::where('id', $request->dokter_id)->where('poli_id', $request->poli_id)->exists()) {
+            return response()->json(['message' => 'Dokter tidak berada pada poli yang dipilih.'], 422);
+        }
         return DB::transaction(function () use ($request, $pasien) {
 
             if ($request->filled('sesi_id')) {
@@ -158,6 +161,12 @@ class DaftarAntrianController extends Controller
             }
 
             $sesi = SesiAntrian::with(['poli', 'dokter'])->lockForUpdate()->findOrFail($sesi->id);
+            if ((int) $sesi->poli_id !== (int) $request->poli_id || (int) $sesi->dokter_id !== (int) $request->dokter_id) {
+                return response()->json(['message' => 'Sesi antrian tidak sesuai dengan poli dan dokter yang dipilih.'], 422);
+            }
+            if ($sesi->tanggal->toDateString() < today()->toDateString()) {
+                return response()->json(['message' => 'Sesi antrian tersebut sudah lewat.'], 422);
+            }
 
             if (!in_array($sesi->status, ['aktif', 'buka'])) {
                 return response()->json([
@@ -191,8 +200,8 @@ class DaftarAntrianController extends Controller
             $antrian = Antrian::create([
                 'sesi_antrian_id' => $sesi->id,
                 'pasien_id'       => $pasien->id,
-                'poli_id'         => $request->poli_id,
-                'dokter_id'       => $request->dokter_id,
+                'poli_id'         => $sesi->poli_id,
+                'dokter_id'       => $sesi->dokter_id,
                 'kode_antrian'    => $kodeAntrian,
                 'nomor_antrian'   => $nomorUrut,
                 'tanggal'         => $sesi->tanggal,

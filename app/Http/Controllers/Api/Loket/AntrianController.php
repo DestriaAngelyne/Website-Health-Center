@@ -233,7 +233,7 @@ class AntrianController extends Controller
         ]);
 
         return DB::transaction(function () use ($request) {
-            $sesi   = SesiAntrian::with(['poli', 'dokter'])->findOrFail($request->sesi_id);
+            $sesi   = SesiAntrian::with(['poli', 'dokter'])->lockForUpdate()->findOrFail($request->sesi_id);
             $pasien = Pasien::findOrFail($request->pasien_id);
 
             if (!in_array($sesi->status, ['aktif', 'buka'])) {
@@ -261,12 +261,12 @@ class AntrianController extends Controller
             $antrian = Antrian::create([
                 'sesi_antrian_id' => $sesi->id,
                 'pasien_id'       => $pasien->id,
-                'poli_id'         => $request->poli_id,
-                'dokter_id'       => $request->dokter_id,
+                'poli_id'         => $sesi->poli_id,
+                'dokter_id'       => $sesi->dokter_id,
                 'loket_user_id'   => Auth::id(),
                 'kode_antrian'    => $kodeAntrian,
                 'nomor_antrian'   => $nomorUrut,
-                'tanggal'         => today(),
+                'tanggal'         => $sesi->tanggal,
                 'jenis_kunjungan' => 'baru',
                 'jenis_pasien'    => $request->jenis_pasien ?? 'umum',
                 'status'          => 'menunggu',
@@ -296,7 +296,7 @@ class AntrianController extends Controller
             return response()->json(['message' => 'Antrian tidak dapat dibatalkan.'], 422);
         }
         $antrian->update(['status' => 'batal']);
-        $antrian->sesiAntrian?->decrement('nomor_terakhir');
+        // nomor_terakhir tidak dikurangi: nomor yang dibatalkan tidak dipakai ulang.
         return response()->json(['message' => 'Antrian berhasil dibatalkan.']);
     }
 
@@ -318,6 +318,7 @@ class AntrianController extends Controller
                 'nik'   => $p->nik,
                 'no_hp' => $p->no_hp,
                 'jenis_pasien' => $p->jenis_pasien,
+                'punya_akun'   => $p->user_id !== null,
             ]);
 
         return response()->json(['data' => $pasien]);
@@ -342,7 +343,7 @@ class AntrianController extends Controller
         ]);
 
         return DB::transaction(function () use ($request) {
-            $sesi = SesiAntrian::with(['poli', 'dokter'])->findOrFail($request->sesi_id);
+            $sesi = SesiAntrian::with(['poli', 'dokter'])->lockForUpdate()->findOrFail($request->sesi_id);
 
             if (!in_array($sesi->status, ['aktif', 'buka'])) {
                 return response()->json(['message' => 'Sesi antrian sudah ditutup.'], 422);
@@ -393,7 +394,7 @@ class AntrianController extends Controller
                 'loket_user_id'   => Auth::id(),
                 'kode_antrian'    => $kodeAntrian,
                 'nomor_antrian'   => $nomorUrut,
-                'tanggal'         => today(),
+                'tanggal'         => $sesi->tanggal,
                 'jenis_kunjungan' => 'baru',
                 'jenis_pasien'    => $pasien->jenis_pasien,
                 'status'          => 'menunggu',
