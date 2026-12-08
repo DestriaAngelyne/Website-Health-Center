@@ -93,4 +93,23 @@ class AntrianStatusPublikTest extends TestCase
 
         $this->getJson('/api/antrian/status?nomor=Z-999')->assertNotFound();
     }
+
+    public function test_permintaan_normal_berhasil_dan_memuat_header_batas(): void
+    {
+        $this->buatAntrian();
+
+        $this->getJson('/api/antrian/status?nomor=F-001')
+            ->assertOk()
+            ->assertHeader('X-RateLimit-Limit', '60')
+            ->assertHeader('X-RateLimit-Remaining', '59');
+    }
+
+    public function test_permintaan_melewati_batas_mendapat_429(): void
+    {
+        for ($i = 0; $i < 60; $i++) {
+            $this->getJson('/api/antrian/status?nomor=Z-999')->assertNotFound();
+        }
+
+        $this->getJson('/api/antrian/status?nomor=Z-999')->assertStatus(429);
+    }
 }

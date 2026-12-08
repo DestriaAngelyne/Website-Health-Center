@@ -56,7 +56,7 @@ Route::get('jadwal/{dokter_id}',           [PendaftaranController::class, 'getJa
 Route::get('tanggal-tersedia/{dokter_id}', [PendaftaranController::class, 'getTanggalTersedia']);
 
 // Status Antrian Publik (untuk scan QR, tanpa login)
-Route::get('antrian/status', [AntrianStatusController::class, 'show']);
+Route::get('antrian/status', [AntrianStatusController::class, 'show'])->middleware('throttle:60,1');
 
 // Display TV ruang tunggu (publik, tanpa login)
 Route::get('display/antrian', [DisplayController::class, 'antrian']);
