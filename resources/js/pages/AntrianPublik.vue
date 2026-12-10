@@ -250,9 +250,14 @@ async function cariAntrian(silent = false) {
     lastUpdate.value = new Date().toLocaleTimeString('id-ID')
   } catch (e: any) {
     if (!silent) {
-      errorCari.value = e.response?.data?.message ?? e.response?.status === 404
-        ? `Nomor antrian "${nomor}" tidak ditemukan. Periksa kembali nomor Anda.`
-        : 'Gagal mengambil data. Coba lagi.'
+      const status = e.response?.status
+      if (status === 404) {
+        errorCari.value = `Nomor antrian "${nomor}" tidak ditemukan. Periksa kembali nomor Anda.`
+      } else if (status === 429) {
+        errorCari.value = 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.'
+      } else {
+        errorCari.value = 'Gagal mengambil data. Coba lagi.'
+      }
     }
   } finally {
     if (!silent) loadingCari.value = false
