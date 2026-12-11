@@ -113,8 +113,18 @@ class AntrianController extends Controller
      */
     public function panggil($id)
     {
-        $antrian = Antrian::findOrFail($id);
-        $antrian->update(['status' => 'dipanggil', 'waktu_dipanggil' => now()]);
+        $antrian = $this->pindahStatus(
+            $id,
+            ['menunggu', 'dilewati'],
+            ['status' => 'dipanggil', 'waktu_dipanggil' => now()]
+        );
+
+        if (! $antrian) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Hanya antrian menunggu atau dilewati yang bisa dipanggil.',
+            ], 422);
+        }
 
         return response()->json([
             'status'  => 'success',
@@ -129,11 +139,18 @@ class AntrianController extends Controller
      */
     public function mulai($id)
     {
-        $antrian = Antrian::findOrFail($id);
-        $antrian->update([
-            'status'               => 'skrining',
-            'waktu_mulai_skrining' => now(),
-        ]);
+        $antrian = $this->pindahStatus(
+            $id,
+            ['dipanggil'],
+            ['status' => 'skrining', 'waktu_mulai_skrining' => now()]
+        );
+
+        if (! $antrian) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Hanya antrian berstatus dipanggil yang bisa dimulai skriningnya.',
+            ], 422);
+        }
 
         return response()->json([
             'status'  => 'success',
@@ -147,11 +164,18 @@ class AntrianController extends Controller
      */
     public function selesai($id)
     {
-        $antrian = Antrian::findOrFail($id);
-        $antrian->update([
-            'status'                 => 'siap_diperiksa',
-            'waktu_selesai_skrining' => now(),
-        ]);
+        $antrian = $this->pindahStatus(
+            $id,
+            ['skrining'],
+            ['status' => 'siap_diperiksa', 'waktu_selesai_skrining' => now()]
+        );
+
+        if (! $antrian) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Hanya antrian berstatus skrining yang bisa diselesaikan skriningnya.',
+            ], 422);
+        }
 
         return response()->json([
             'status'  => 'success',
@@ -208,5 +232,22 @@ class AntrianController extends Controller
             'status'  => 'success',
             'message' => 'Pasien dilewati.',
         ]);
+    }
+
+    /**
+     * Ubah status hanya bila status saat ini termasuk $dari. Baris dikunci agar
+     * dua permintaan bersamaan tidak saling menimpa. Mengembalikan null bila ditolak.
+     */
+    private function pindahStatus($id, array $dari, array $data): ?Antrian
+    {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($id, $dari, $data) {
+            $antrian = Antrian::whereKey($id)->lockForUpdate()->firstOrFail();
+            if (! in_array($antrian->status, $dari, true)) {
+                return null;
+            }
+            $antrian->update($data);
+
+            return $antrian;
+        });
     }
 }
