@@ -122,18 +122,40 @@ class MonitorController extends Controller
             'status' => 'required|in:dipanggil,skrining,siap_diperiksa,diperiksa,selesai,dilewati,batal',
         ]);
 
-        $antrian         = Antrian::findOrFail($id);
-        $antrian->status = $request->status;
+        $hasil = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $id) {
+            $antrian = Antrian::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if (in_array($request->status, ['selesai', 'batal', 'dilewati'])) {
-            $antrian->waktu_selesai = now();
+            if (in_array($antrian->status, ['selesai', 'batal'], true)) {
+                return 'Status selesai atau batal bersifat final dan tidak bisa diubah.';
+            }
+
+            if ($request->status === 'selesai') {
+                if ($antrian->status !== 'diperiksa') {
+                    return 'Status selesai hanya bisa ditetapkan dari status diperiksa.';
+                }
+                if (trim((string) $antrian->catatan_dokter) === '') {
+                    return 'Status selesai memerlukan catatan dokter yang sudah terisi.';
+                }
+            }
+
+            $antrian->status = $request->status;
+
+            if (in_array($request->status, ['selesai', 'batal', 'dilewati'])) {
+                $antrian->waktu_selesai = now();
+            }
+
+            $antrian->save();
+
+            return $antrian;
+        });
+
+        if (is_string($hasil)) {
+            return response()->json(['message' => $hasil], 422);
         }
-
-        $antrian->save();
 
         return response()->json([
             'message' => 'Status diperbarui.',
-            'data'    => $antrian,
+            'data'    => $hasil,
         ]);
     }
 }
