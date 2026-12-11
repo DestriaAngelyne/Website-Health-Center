@@ -69,13 +69,13 @@
 
                 <td class="text-end">
                   <div class="d-flex justify-content-end gap-2">
-                    <router-link v-if="masihDiPerawat(antrian.status)"
+                    <router-link v-if="bisaDipanggil(antrian.status)"
                     :to="`/admin/antrian/panggil/${antrian.id}`"
                     class="btn btn-icon btn-sm btn-light-dark"
                     >
                     <i class="ki-outline ki-notification-on fs-5"></i>
                     </router-link>
-                    <button v-if="masihDiPerawat(antrian.status)" @click="handleSelesai(antrian.id)" class="btn btn-icon btn-sm btn-light-success" title="Selesai Skrining">
+                    <button v-if="antrian.status === 'skrining'" @click="handleSelesai(antrian.id)" class="btn btn-icon btn-sm btn-light-success" title="Selesai Skrining">
                       <i class="ki-outline ki-check fs-5"></i>
                     </button>
                   </div>
@@ -141,7 +141,7 @@ const statusLabel = (status) => ({
 }[status] ?? status)
 
 // Setelah skrining selesai, pasien menjadi tanggung jawab dokter
-const masihDiPerawat = (status) => !['siap_diperiksa', 'diperiksa'].includes(status)
+const bisaDipanggil = (status) => ['menunggu', 'dipanggil', 'dilewati'].includes(status)
 
 const statusBadge = (status) => {
   const base = 'badge fw-bold px-3 py-2 '
@@ -170,7 +170,7 @@ const handleSelesai = async (id) => {
     await fetchAntrian()
   } catch (err) {
     console.error('Gagal menyelesaikan antrian:', err)
-    alert('Gagal menyelesaikan antrian')
+    alert(err.response?.data?.message ?? 'Gagal menyelesaikan antrian')
   }
 }
 

@@ -113,7 +113,7 @@ const handleMulaiPeriksa = async () => {
     })
     router.push('/admin/antrian')
   } catch (error) {
-    Swal.fire('Gagal', 'Gagal memperbarui status', 'error')
+    Swal.fire('Gagal', error.response?.data?.message ?? 'Gagal memperbarui status', 'error')
   }
 }
 
