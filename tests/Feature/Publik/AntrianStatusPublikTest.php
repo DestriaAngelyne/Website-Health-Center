@@ -80,11 +80,33 @@ class AntrianStatusPublikTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.nomor_display', 'F-001')
             ->assertJsonPath('data.status', 'menunggu')
-            ->assertJsonPath('data.jaminan', 'Umum')
             ->assertJsonPath('data.nama_poli', 'Poli Umum Uji')
             ->assertJsonPath('data.nama_dokter', 'dr. Uji Publik')
             ->assertJsonPath('data.posisi', 0)
             ->assertJsonPath('data.total_antrian', 1);
+    }
+
+    public function test_status_publik_tidak_memuat_jaminan(): void
+    {
+        $this->buatAntrian();
+
+        $res = $this->getJson('/api/antrian/status?nomor=F-001')->assertOk();
+
+        $res->assertJsonMissingPath('data.jaminan');
+        $this->assertArrayNotHasKey('jenis_pasien', $res->json('data'));
+    }
+
+    public function test_balasan_publik_sama_untuk_antrean_umum_dan_bpjs(): void
+    {
+        $antrian = $this->buatAntrian();
+
+        $umum = $this->getJson('/api/antrian/status?nomor=F-001')->assertOk()->json();
+
+        Antrian::whereKey($antrian->id)->update(['jenis_pasien' => 'bpjs']);
+
+        $bpjs = $this->getJson('/api/antrian/status?nomor=F-001')->assertOk()->json();
+
+        $this->assertSame($umum, $bpjs, 'Jaminan tidak boleh bisa dibedakan dari balasan publik.');
     }
 
     public function test_nomor_tidak_ditemukan_tetap_404(): void

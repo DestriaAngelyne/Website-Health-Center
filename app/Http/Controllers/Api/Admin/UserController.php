@@ -61,6 +61,9 @@ class UserController extends Controller
             'is_active' => $request->is_active ?? true,
         ]);
 
+        // Password awal diketahui petugas, jadi wajib diganti saat login pertama.
+        $user->forceFill(['must_change_password' => true])->save();
+
         return response()->json(['message' => 'User berhasil ditambahkan.', 'data' => $user], 201);
     }
 
@@ -109,8 +112,22 @@ class UserController extends Controller
     {
         $request->validate(['password' => 'required|string|min:6']);
         $user = User::findOrFail($id);
-        $user->update(['password' => Hash::make($request->password)]);
-        return response()->json(['message' => 'Password berhasil direset.']);
+
+        $data = ['password' => Hash::make($request->password)];
+
+        // Password hasil reset diketahui petugas, jadi pemilik akun wajib menggantinya.
+        // Kecuali petugas mereset password akunnya sendiri.
+        $wajibGanti = $user->id !== $request->user()->id;
+        if ($wajibGanti) {
+            $data['must_change_password'] = true;
+        }
+
+        $user->forceFill($data)->save();
+
+        return response()->json([
+            'message'     => 'Password berhasil direset.',
+            'wajib_ganti' => $wajibGanti,
+        ]);
     }
 
     public function toggleActive($id)

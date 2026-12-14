@@ -58,6 +58,8 @@ class BuatAkunDokter extends Command
                         'no_hp'     => $dokter->no_hp,
                         'is_active' => $dokter->is_active,
                     ]);
+                    // Password awal sama untuk semua akun, jadi wajib diganti saat login pertama.
+                    $user->forceFill(['must_change_password' => true])->save();
                     $dokter->update(['user_id' => $user->id]);
                 });
             }

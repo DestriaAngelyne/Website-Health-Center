@@ -2,19 +2,26 @@
   <div class="antrian-wrapper">
     <div class="d-flex align-items-center justify-content-between mb-8">
       <div>
-        <h3 class="text-white fw-bold mb-1">Antrian Poli</h3>
+        <h3 class="text-gray-900 fw-bold mb-1">Antrian Poli</h3>
         <div class="d-flex align-items-center gap-3">
-          <h1 class="text-white fw-bold mb-0">Antrean {{ judulPoli }}</h1>
-          <span class="badge badge-light-success border border-success px-3 py-2 fw-bold">
+          <h1 class="text-gray-900 fw-bold mb-0">Antrean {{ judulPoli }}</h1>
+          <span class="badge bg-light-success text-gray-900 border border-success px-3 py-2 fw-bold">
             {{ dataSesi.sesi || 'Memuat Sesi...' }}
           </span>
         </div>
       </div>
-      <div class="d-flex gap-3">
+      <div class="d-flex gap-3 align-items-center flex-wrap">
+        <select v-model="sesiDipilih" @change="fetchAntrian" class="form-select form-select-sm w-auto" aria-label="Pilih sesi dokter">
+          <option value="">Semua sesi</option>
+          <option v-for="s in daftarSesi" :key="s.id" :value="s.id">
+            {{ s.poli }} – {{ s.dokter }} ({{ s.jam_buka }}–{{ s.jam_tutup }})
+          </option>
+        </select>
         <button @click="fetchAntrian" class="btn btn-sm btn-light-primary" :disabled="loading">
           <i :class="loading ? 'fa fa-spinner fa-spin' : 'ki-outline ki-arrows-circle'" class="fs-6 me-1"></i> Refresh
         </button>
-        <button @click="handleTutupSesi" class="btn btn-sm btn-primary">
+        <button @click="handleTutupSesi" class="btn btn-sm btn-primary" :disabled="!sesiTerpilih || loading"
+          :title="sesiTerpilih ? 'Tutup sesi dokter ini' : 'Pilih satu sesi dokter terlebih dahulu'">
           <i class="ki-outline ki-exit-right fs-6 me-1"></i> Tutup Sesi
         </button>
       </div>
@@ -103,9 +110,14 @@ const dataSesi = ref({
   nama_poli: '',
   sesi: ''
 })
+const daftarSesi = ref([])
+const sesiDipilih = ref('')
 const loading = ref(false)
 
+const sesiTerpilih = computed(() => daftarSesi.value.find(s => s.id === sesiDipilih.value))
+
 const judulPoli = computed(() => {
+  if (sesiTerpilih.value) return sesiTerpilih.value.poli
   const poli = [...new Set(daftarAntrian.value.map(a => a.poli).filter(p => p && p !== '-'))]
   if (poli.length === 1) return poli[0]
   if (poli.length > 1) return 'Semua Poli'
@@ -115,7 +127,10 @@ const judulPoli = computed(() => {
 const fetchAntrian = async () => {
   loading.value = true
   try {
-    const res = await api.get('/admin/antrian/poli')
+    const res = await api.get('/admin/antrian/poli', { params: { sesi_id: sesiDipilih.value || undefined } })
+    daftarSesi.value = res.data.daftar_sesi ?? []
+    // Sesi yang sudah ditutup (oleh siapa pun) tidak lagi bisa dipilih
+    if (sesiDipilih.value && !res.data.sesi_id) sesiDipilih.value = ''
     // Data dari backend dimasukkan ke daftarAntrian
     daftarAntrian.value = res.data.data
     dataSesi.value = {
@@ -175,15 +190,18 @@ const handleSelesai = async (id) => {
 }
 
 const handleTutupSesi = async () => {
-  if (confirm('Apakah Anda yakin ingin menutup sesi poli ini? Sisa antrian yang masih menunggu akan dibatalkan otomatis.')) {
-    try {
-      const res = await api.post('/admin/antrian/tutup-sesi')
-      alert(res.data.message)
-      fetchAntrian()
-    } catch (err) {
-      alert('Gagal menutup sesi')
-    }
+  const sesi = sesiTerpilih.value
+  if (!sesi) return
+  const pesan = `Tutup sesi ${sesi.poli} – ${sesi.dokter} (${sesi.jam_buka}–${sesi.jam_tutup})?\n` +
+    `${sesi.menunggu} antrean menunggu di sesi ini akan dibatalkan otomatis. Sesi dokter lain tidak terpengaruh.`
+  if (!confirm(pesan)) return
+  try {
+    const res = await api.post('/admin/antrian/tutup-sesi', { sesi_id: sesi.id })
+    alert(res.data.message)
+  } catch (err) {
+    alert(err.response?.data?.message ?? 'Gagal menutup sesi')
   }
+  await fetchAntrian()
 }
 
 onMounted(fetchAntrian)
@@ -191,6 +209,9 @@ onMounted(fetchAntrian)
 
 <style scoped>
 .bg-dark-card { background-color: #1e1e2d; }
+/* Kartu ini selalu gelap, jadi abu-abu teksnya dibuat tetap terang di kedua tema (kontras >= 4.5:1) */
+.bg-dark-card .text-gray-600,
+.bg-dark-card .text-gray-500 { color: #a1a5b7 !important; }
 /* Membuat scrollbar lebih halus untuk table-responsive */
 .table-responsive::-webkit-scrollbar {
   height: 6px;

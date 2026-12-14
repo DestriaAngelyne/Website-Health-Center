@@ -7,25 +7,37 @@ use App\Models\Antrian;
 use App\Models\SesiAntrian;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class AntrianController extends Controller
 {
     /**
-     * GET /api/perawat/antrian
+     * GET /api/admin/antrian/poli?sesi_id=
+     * Tanpa sesi_id menampilkan semua antrean hari ini.
      */
-    public function index()
+    public function index(Request $request)
     {
+        $request->validate(['sesi_id' => 'nullable|integer']);
         $today = Carbon::today()->format('Y-m-d');
 
-        $sesi = SesiAntrian::with(['poli', 'dokter'])
+        $sesiAktif = SesiAntrian::with(['poli', 'dokter'])
+            ->withCount(['antrian as menunggu' => fn ($q) => $q->where('status', 'menunggu')])
             ->whereDate('tanggal', $today)
             ->whereIn('status', ['aktif', 'buka'])
-            ->first();
+            ->orderBy('poli_id')
+            ->orderBy('jam_buka')
+            ->get();
+
+        // Sesi yang sudah ditutup atau bukan milik hari ini tidak ikut terpilih
+        $sesi = $request->filled('sesi_id')
+            ? $sesiAktif->firstWhere('id', (int) $request->sesi_id)
+            : null;
 
         $antrian = Antrian::with(['pasien', 'poli', 'dokter'])
             ->whereDate('tanggal', $today)
             ->whereNotIn('status', ['batal'])
+            ->when($sesi, fn ($q) => $q->where('sesi_antrian_id', $sesi->id))
             ->orderBy('nomor_antrian', 'asc')
             ->get()
             ->map(fn($a) => [
@@ -52,7 +64,16 @@ class AntrianController extends Controller
             'poli'   => $sesi?->poli?->nama ?? '-',
             'sesi'   => $sesi
                 ? substr($sesi->jam_buka, 0, 5) . ' - ' . substr($sesi->jam_tutup, 0, 5)
-                : 'Tidak ada sesi aktif',
+                : ($sesiAktif->isEmpty() ? 'Tidak ada sesi aktif' : $sesiAktif->count() . ' sesi aktif'),
+            'sesi_id'     => $sesi?->id,
+            'daftar_sesi' => $sesiAktif->map(fn ($s) => [
+                'id'        => $s->id,
+                'poli'      => $s->poli?->nama ?? '-',
+                'dokter'    => $s->dokter?->nama ?? '-',
+                'jam_buka'  => substr($s->jam_buka, 0, 5),
+                'jam_tutup' => substr($s->jam_tutup, 0, 5),
+                'menunggu'  => (int) $s->menunggu,
+            ])->values(),
         ]);
     }
 
@@ -185,23 +206,37 @@ class AntrianController extends Controller
     }
 
     /**
-     * POST /api/perawat/antrian/tutup-sesi
+     * POST /api/admin/antrian/tutup-sesi
+     * Menutup SATU sesi dokter hari ini. Hanya antrean berstatus menunggu di sesi itu yang dibatalkan.
      */
-    public function tutupSesi()
+    public function tutupSesi(Request $request)
     {
-        return \Illuminate\Support\Facades\DB::transaction(function () {
-            $sesiIds = SesiAntrian::whereDate('tanggal', Carbon::today())
-                ->whereIn('status', ['aktif', 'buka'])
-                ->pluck('id');
+        $data = $request->validate(['sesi_id' => 'required|integer'], [
+            'sesi_id.required' => 'Pilih sesi dokter yang akan ditutup.',
+        ]);
 
-            $dibatalkan = Antrian::whereIn('sesi_antrian_id', $sesiIds)
+        return DB::transaction(function () use ($data) {
+            $sesi = SesiAntrian::lockForUpdate()->find($data['sesi_id']);
+
+            if (! $sesi) {
+                return response()->json(['status' => 'error', 'message' => 'Sesi antrian tidak ditemukan.'], 404);
+            }
+
+            if (! Carbon::parse($sesi->tanggal)->isToday() || ! in_array($sesi->status, ['aktif', 'buka'], true)) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Sesi ini sudah ditutup atau bukan sesi hari ini.',
+                ], 422);
+            }
+
+            $dibatalkan = Antrian::where('sesi_antrian_id', $sesi->id)
                 ->where('status', 'menunggu')
                 ->update([
                     'status'  => 'batal',
-                    'catatan' => \Illuminate\Support\Facades\DB::raw("CONCAT(COALESCE(catatan, ''), IF(catatan IS NULL OR catatan = '', '', ' | '), 'Dibatalkan otomatis - sesi ditutup')"),
+                    'catatan' => DB::raw("CONCAT(COALESCE(catatan, ''), IF(catatan IS NULL OR catatan = '', '', ' | '), 'Dibatalkan otomatis - sesi ditutup')"),
                 ]);
 
-            SesiAntrian::whereIn('id', $sesiIds)->update([
+            $sesi->update([
                 'status'       => 'ditutup',
                 'ditutup_oleh' => Auth::id(),
             ]);
@@ -217,16 +252,14 @@ class AntrianController extends Controller
     // PATCH /api/admin/antrian/{id}/lewati - pasien dipanggil tapi tidak hadir
     public function lewati($id)
     {
-        $antrian = Antrian::findOrFail($id);
+        $antrian = $this->pindahStatus($id, ['dipanggil'], ['status' => 'dilewati']);
 
-        if ($antrian->status !== 'dipanggil') {
+        if (! $antrian) {
             return response()->json([
                 'status'  => 'error',
                 'message' => 'Hanya antrian berstatus dipanggil yang bisa dilewati.',
             ], 422);
         }
-
-        $antrian->update(['status' => 'dilewati']);
 
         return response()->json([
             'status'  => 'success',
@@ -240,7 +273,7 @@ class AntrianController extends Controller
      */
     private function pindahStatus($id, array $dari, array $data): ?Antrian
     {
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($id, $dari, $data) {
+        return DB::transaction(function () use ($id, $dari, $data) {
             $antrian = Antrian::whereKey($id)->lockForUpdate()->firstOrFail();
             if (! in_array($antrian->status, $dari, true)) {
                 return null;

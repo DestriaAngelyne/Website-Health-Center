@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Publik;
 use App\Http\Controllers\Controller;
 use App\Models\Antrian;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class AntrianStatusController extends Controller
 {
@@ -29,8 +30,8 @@ class AntrianStatusController extends Controller
                 // Format: F-001 → kode_antrian=F, nomor_antrian=1
                 $q->whereRaw("CONCAT(kode_antrian, '-', LPAD(nomor_antrian, 3, '0')) = ?", [$nomor]);
 
-                // Kalau ada kolom nomor_display langsung
-                if (\Schema::hasColumn('antrians', 'nomor_display')) {
+                // Kalau ada kolom nomor_display langsung (nama tabel diambil dari model)
+                if (Schema::hasColumn((new Antrian())->getTable(), 'nomor_display')) {
                     $q->orWhere('nomor_display', $nomor);
                 }
             })
@@ -69,11 +70,12 @@ class AntrianStatusController extends Controller
         return response()->json([
             'data' => [
                 // Identitas antrian
+                // Jaminan (BPJS/Umum) sengaja tidak ditampilkan: nomor tiket berurutan sehingga
+                // mudah ditebak, dan jaminan termasuk data pasien yang tidak perlu terbuka untuk publik.
                 'nomor_antrian'  => $antrian->nomor_antrian,
                 'kode_antrian'   => $antrian->kode_antrian,
                 'nomor_display'  => $antrian->kode_antrian . '-' . str_pad($antrian->nomor_antrian, 3, '0', STR_PAD_LEFT),
                 'status'         => $antrian->status,
-                'jaminan'        => $antrian->jenis_pasien === 'bpjs' ? 'BPJS' : 'Umum',
 
                 // Info sesi & jadwal
                 'tanggal'        => $sesi?->tanggal,

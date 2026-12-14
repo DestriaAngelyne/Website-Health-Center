@@ -12,7 +12,7 @@
             {{ antrian.kode_antrian }}-{{ String(antrian.nomor_antrian).padStart(3, '0') }}
           </h1>
           <h2 class="fw-bold mt-5 text-uppercase">{{ antrian.pasien?.nama }}</h2>
-          <div class="badge badge-lg badge-light-dark fs-4 mt-2">
+          <div class="badge badge-lg bg-gray-200 text-gray-900 fs-4 mt-2">
             RM: {{ antrian.pasien?.no_rm }}
           </div>
 
@@ -32,11 +32,11 @@
         <div class="col-md-5 ps-lg-10">
           <h3 class="fw-bold mb-5">Informasi Kunjungan</h3>
           <div class="mb-5">
-            <label class="text-muted d-block">Jenis Pasien</label>
+            <label class="text-gray-700 d-block">Jenis Pasien</label>
             <span class="badge badge-light-primary text-uppercase">{{ antrian.jenis_pasien }}</span>
           </div>
           <div class="mb-5">
-            <label class="text-muted d-block">Keluhan Utama</label>
+            <label class="text-gray-700 d-block">Keluhan Utama</label>
             <div class="bg-light p-4 rounded border border-dashed">
               {{ antrian.catatan || 'Tidak ada keluhan tertulis.' }}
             </div>

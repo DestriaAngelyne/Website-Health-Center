@@ -4,7 +4,7 @@ import { useAuthStore } from "@/stores/auth.store";
 
 const routes: Array<RouteRecordRaw> = [
 
-    // â”€â”€ Landing Page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Landing Page
     {
         path: "/",
         name: "landing",
@@ -12,7 +12,7 @@ const routes: Array<RouteRecordRaw> = [
         meta: { pageTitle: "Selamat Datang" },
     },
 
-    // â”€â”€ Pendaftaran Poli Online (Public) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Pendaftaran Poli Online (Public)
     {
         path: "/pendaftaran-poli",
         name: "pendaftaran-poli",
@@ -20,7 +20,7 @@ const routes: Array<RouteRecordRaw> = [
         meta: { pageTitle: "Daftar Poli Online" },
     },
 
-    // â”€â”€ Status Antrian Publik (bisa diakses siapa saja, termasuk scan QR) â”€
+    // Status Antrian Publik (bisa diakses siapa saja, termasuk scan QR)
     {
         path: "/antrian/status",
         name: "antrian-status-publik",
@@ -28,7 +28,7 @@ const routes: Array<RouteRecordRaw> = [
         meta: { pageTitle: "Status Antrian" },
     },
 
-    // â”€â”€ Auth Routes (tanpa layout) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Auth Routes (tanpa layout)
     {
         path: "/login",
         name: "login",
@@ -54,7 +54,7 @@ const routes: Array<RouteRecordRaw> = [
         meta: { guest: true, pageTitle: "Reset Password" },
     },
 
-    // â”€â”€ Superadmin Routes (mengurus sistem) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Superadmin Routes (mengurus sistem)
     {
         path: "/superadmin",
         redirect: "/superadmin/dashboard",
@@ -82,7 +82,7 @@ const routes: Array<RouteRecordRaw> = [
         ],
     },
 
-    // â”€â”€ Admin Routes (mengurus operasional: loket + perawat gabungan) â”€â”€â”€â”€â”€â”€
+    // Admin Routes (mengurus operasional: loket + perawat gabungan)
     {
         path: "/admin",
         redirect: "/admin/dashboard",
@@ -115,7 +115,7 @@ const routes: Array<RouteRecordRaw> = [
         ],
     },
 
-    // â”€â”€ Pasien Routes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Pasien Routes
     {
         path: "/pasien",
         redirect: "/pasien/dashboard",
@@ -139,8 +139,15 @@ const routes: Array<RouteRecordRaw> = [
         component: () => import("@/pages/pasien/GantiPassword.vue"),
         meta: { requiresAuth: true, role: "pasien", pageTitle: "Ganti Password" },
     },
+    {
+        // Untuk dokter, admin, dan superadmin (tanpa meta.role; penjaga di bawah yang mengatur)
+        path: "/ganti-password",
+        name: "staf-ganti-password",
+        component: () => import("@/pages/auth/GantiPasswordStaf.vue"),
+        meta: { requiresAuth: true, pageTitle: "Ganti Password" },
+    },
 
-    // â”€â”€ Display Publik â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Display Publik
     {
         path: "/display",
         name: "display",
@@ -148,7 +155,7 @@ const routes: Array<RouteRecordRaw> = [
         meta: { pageTitle: "Display Antrian" },
     },
 
-    // â”€â”€ Error Pages â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Error Pages
     {
         path: "/404",
         name: "404",
@@ -170,7 +177,7 @@ const router = createRouter({
     },
 });
 
-// â”€â”€ Navigation Guard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Navigation Guard
 router.beforeEach(async (to, from, next) => {
     const authStore = useAuthStore();
 
@@ -204,14 +211,18 @@ router.beforeEach(async (to, from, next) => {
             return next(roleRedirect[authStore.user.role] ?? '/login');
         }
 
-        if (authStore.user.role === 'pasien') {
-            const wajibGanti = !!authStore.user.must_change_password;
-            if (wajibGanti && to.name !== 'pasien-ganti-password') {
-                return next({ name: 'pasien-ganti-password' });
-            }
-            if (!wajibGanti && to.name === 'pasien-ganti-password') {
-                return next('/pasien/dashboard');
-            }
+        // Wajib ganti password berlaku untuk semua role. Pasien memakai halaman pasien,
+        // role lain memakai halaman staf.
+        const wajibGanti = !!authStore.user.must_change_password;
+        const halamanGanti = authStore.user.role === 'pasien'
+            ? 'pasien-ganti-password'
+            : 'staf-ganti-password';
+
+        if (wajibGanti && to.name !== halamanGanti) {
+            return next({ name: halamanGanti });
+        }
+        if (!wajibGanti && (to.name === 'pasien-ganti-password' || to.name === 'staf-ganti-password')) {
+            return next(roleRedirect[authStore.user.role] ?? '/');
         }
 
         return next();
@@ -235,4 +246,3 @@ router.beforeEach(async (to, from, next) => {
 });
 
 export default router;
-

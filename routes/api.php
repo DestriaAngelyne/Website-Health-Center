@@ -165,6 +165,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Dokter (tahap 1: melihat antrean pasien miliknya)
     Route::middleware('role:dokter')->prefix('dokter')->group(function () {
         Route::get('dashboard', [DokterDashboardController::class, 'index']);
+
+        // Ganti password (dipakai alur wajib ganti password)
+        Route::put('profil/password', [StaffProfilController::class, 'gantiPassword']);
+
         Route::get('pemeriksaan/{id}', [DokterPemeriksaanController::class, 'show'])->whereNumber('id');
         Route::get('obat', [DokterPemeriksaanController::class, 'obat']);
         Route::patch('pemeriksaan/{id}/mulai', [DokterPemeriksaanController::class, 'mulai'])->whereNumber('id');

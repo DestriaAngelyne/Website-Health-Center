@@ -121,6 +121,12 @@ class DokterController extends Controller
                     $data['password'] = Hash::make($request->password);
                 }
                 $akun->update($data);
+
+                // Password yang diketik petugas bersifat sementara. Tanpa password baru,
+                // status akun tidak disentuh.
+                if ($request->filled('password')) {
+                    $akun->forceFill(['must_change_password' => true])->save();
+                }
             } elseif ($adaIsiAkun) {
                 $user = $this->buatAkun($request, $dokter->is_active);
                 $dokter->update(['user_id' => $user->id]);
@@ -164,7 +170,7 @@ class DokterController extends Controller
 
     private function buatAkun(Request $request, bool $aktif): User
     {
-        return User::create([
+        $user = User::create([
             'name'      => $request->nama,
             'email'     => $request->email,
             'username'  => $request->username,
@@ -173,6 +179,11 @@ class DokterController extends Controller
             'no_hp'     => $request->no_hp,
             'is_active' => $aktif,
         ]);
+
+        // Password awal diketahui petugas, jadi wajib diganti saat login pertama.
+        $user->forceFill(['must_change_password' => true])->save();
+
+        return $user;
     }
 
     private function pesanAkun(): array

@@ -55,17 +55,18 @@ class ProfilController extends Controller
         ]);
     }
 
-    // PUT /api/{superadmin|admin}/profil/password
+    // PUT /api/{superadmin|admin|dokter}/profil/password
     public function gantiPassword(Request $request)
     {
         $request->validate([
             'password_lama'       => 'required',
-            'password_baru'       => ['required', 'min:8', Password::defaults()],
+            'password_baru'       => ['required', 'min:8', Password::defaults(), 'different:password_lama'],
             'konfirmasi_password' => 'required|same:password_baru',
         ], [
             'password_lama.required'       => 'Password lama wajib diisi.',
             'password_baru.required'       => 'Password baru wajib diisi.',
             'password_baru.min'            => 'Password baru minimal 8 karakter.',
+            'password_baru.different'      => 'Password baru tidak boleh sama dengan password lama.',
             'konfirmasi_password.required' => 'Konfirmasi password wajib diisi.',
             'konfirmasi_password.same'     => 'Konfirmasi password tidak cocok.',
         ]);
@@ -80,9 +81,11 @@ class ProfilController extends Controller
             ], 422);
         }
 
-        $user->update([
-            'password' => Hash::make($request->password_baru),
-        ]);
+        // Ganti password sekaligus melepas status wajib ganti password.
+        $user->forceFill([
+            'password'             => Hash::make($request->password_baru),
+            'must_change_password' => false,
+        ])->save();
 
         return response()->json([
             'success' => true,

@@ -17,6 +17,12 @@
       </div>
     </div>
 
+    <!-- Pesan galat ubah status -->
+    <div v-if="errorMsg" class="alert alert-danger d-flex align-items-center justify-content-between gap-3 mb-0" role="alert">
+      <span class="fw-semibold">{{ errorMsg }}</span>
+      <button type="button" class="btn btn-sm btn-light-danger" @click="errorMsg = ''">Tutup</button>
+    </div>
+
     <!-- Statistik -->
     <div class="row g-4">
       <div class="col-6 col-md-2" v-for="stat in statList" :key="stat.label">
@@ -112,7 +118,7 @@
                   <select v-if="!['selesai','batal'].includes(a.status)"
                     class="form-select form-select-sm w-auto d-inline-block"
                     style="min-width:130px"
-                    @change="updateStatus(a.id, ($event.target as HTMLSelectElement).value)">
+                    @change="onUbahStatus(a.id, $event)">
                     <option value="">Ubah Status</option>
                     <option value="dipanggil">Dipanggil</option>
                     <option value="skrining">Skrining</option>
@@ -143,6 +149,7 @@ const antrianList  = ref<any[]>([])
 const statistik    = ref<any>({})
 const poliFilter   = ref('')
 const statusFilter = ref('')
+const errorMsg     = ref('')
 let   timer: any   = null
 
 const filteredAntrian = computed(() =>
@@ -190,13 +197,32 @@ async function fetchData() {
   }
 }
 
+function pesanGalat(e: any): string {
+  if (!e?.response) {
+    return 'Tidak dapat terhubung ke server. Periksa koneksi Anda lalu coba lagi.'
+  }
+  const data = e.response.data
+  const pertama = data?.errors ? (Object.values(data.errors)[0] as string[] | undefined)?.[0] : undefined
+  return data?.message || pertama || 'Gagal mengubah status antrian. Silakan coba lagi.'
+}
+
+function onUbahStatus(id: number, ev: Event) {
+  const el = ev.target as HTMLSelectElement
+  const status = el.value
+  el.value = '' // kembalikan pilihan ke "Ubah Status"
+  updateStatus(id, status)
+}
+
 async function updateStatus(id: number, status: string) {
   if (!status) return
   try {
     await api.patch(`/superadmin/antrian/${id}/status`, { status })
+    errorMsg.value = ''
     fetchData()
   } catch (e) {
     console.error('[Monitor] updateStatus error:', e)
+    errorMsg.value = pesanGalat(e)
+    fetchData()
   }
 }
 

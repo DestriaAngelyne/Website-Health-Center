@@ -83,6 +83,26 @@ class AkunPasienAdminTest extends TestCase
         $this->assertDatabaseCount('pasien', 1);
     }
 
+    public function test_permintaan_berurutan_untuk_pasien_yang_sama_hanya_membuat_satu_akun(): void
+    {
+        $pasien = $this->buatPasienLama();
+        Sanctum::actingAs($this->buatUser('admin'));
+
+        $this->postJson($this->url($pasien), $this->payload())->assertCreated();
+        $akunPertama = User::where('username', self::NIK)->firstOrFail();
+
+        $this->postJson($this->url($pasien), $this->payload([
+            'email' => 'pasien.lama.kedua@uji.test',
+        ]))
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Pasien ini sudah memiliki akun.');
+
+        $this->assertSame(1, User::where('username', self::NIK)->where('role', 'pasien')->count());
+        $this->assertSame($akunPertama->id, $pasien->fresh()->user_id);
+        $this->assertSame('pasien.lama@uji.test', $akunPertama->fresh()->email);
+        $this->assertDatabaseMissing('users', ['email' => 'pasien.lama.kedua@uji.test']);
+    }
+
     public function test_akun_yang_dibuat_admin_bisa_login_dan_diarahkan_ganti_password(): void
     {
         $pasien = $this->buatPasienLama();

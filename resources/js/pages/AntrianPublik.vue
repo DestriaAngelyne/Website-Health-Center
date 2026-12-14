@@ -119,12 +119,6 @@
                 <span class="detail-label">Sesi</span>
                 <span class="detail-value">{{ hasil.jam_buka ?? hasil.sesi?.jam_buka ?? '-' }} – {{ hasil.jam_tutup ?? hasil.sesi?.jam_tutup ?? '-' }} WIB</span>
               </div>
-              <div class="detail-item">
-                <span class="detail-label">Jaminan</span>
-                <span class="detail-value">
-                  <span class="badge-jaminan">{{ hasil.jaminan ?? '-' }}</span>
-                </span>
-              </div>
             </div>
           </div>
 
@@ -344,7 +338,6 @@ async function cariAntrian(silent = false) {
 .detail-item { display: flex; flex-direction: column; gap: 3px; }
 .detail-label { font-size: 10px; font-weight: 800; color: #9ca3af; text-transform: uppercase; letter-spacing: .8px; }
 .detail-value { font-size: 14px; font-weight: 700; color: #0f172a; }
-.badge-jaminan { display: inline-block; background: #f3f4f6; color: #374151; border: 1.5px solid #e5e7eb; border-radius: 5px; padding: 2px 9px; font-size: 12px; font-weight: 800; }
 
 /* INFO BOX */
 .info-box { display: flex; align-items: flex-start; gap: 10px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 13px 16px; font-size: 13px; color: #0369a1; font-weight: 600; }

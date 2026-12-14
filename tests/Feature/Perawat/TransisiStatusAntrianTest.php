@@ -91,6 +91,7 @@ class TransisiStatusAntrianTest extends TestCase
             'panggil' => $this->patchJson("/api/admin/antrian/{$id}/panggil"),
             'mulai'   => $this->postJson("/api/admin/antrian/mulai/{$id}"),
             'selesai' => $this->patchJson("/api/admin/antrian/{$id}/selesai"),
+            'lewati'  => $this->patchJson("/api/admin/antrian/{$id}/lewati"),
         };
     }
 
@@ -164,5 +165,49 @@ class TransisiStatusAntrianTest extends TestCase
         $this->buatAntrian();
 
         $this->patchJson('/api/admin/antrian/999999/panggil')->assertNotFound();
+    }
+
+    // ── Aksi lewati ───────────────────────────────────────────────
+
+    public function test_lewati_hanya_dari_dipanggil(): void
+    {
+        $this->periksaAksi('lewati', ['dipanggil'], 'dilewati');
+    }
+
+    public function test_lewati_yang_sah_mengirim_satu_notifikasi(): void
+    {
+        $a = $this->buatAntrian('dipanggil');
+
+        $this->patchJson("/api/admin/antrian/{$a->id}/lewati")->assertOk();
+
+        Event::assertDispatchedTimes(AntrianDilewati::class, 1);
+    }
+
+    public function test_lewati_ditolak_tidak_mengirim_notifikasi_dan_tidak_mengubah_status(): void
+    {
+        $a = $this->buatAntrian('menunggu');
+
+        $this->patchJson("/api/admin/antrian/{$a->id}/lewati")->assertStatus(422);
+
+        Event::assertNotDispatched(AntrianDilewati::class);
+        $this->assertSame('menunggu', $this->statusDb($a));
+    }
+
+    public function test_lewati_dua_kali_berturut_turut_hanya_sekali_berhasil(): void
+    {
+        $a = $this->buatAntrian('dipanggil');
+
+        $this->patchJson("/api/admin/antrian/{$a->id}/lewati")->assertOk();
+        $this->patchJson("/api/admin/antrian/{$a->id}/lewati")->assertStatus(422);
+
+        $this->assertSame('dilewati', $this->statusDb($a));
+        Event::assertDispatchedTimes(AntrianDilewati::class, 1);
+    }
+
+    public function test_lewati_antrian_yang_tidak_ada_mendapat_404(): void
+    {
+        $this->buatAntrian();
+
+        $this->patchJson('/api/admin/antrian/999999/lewati')->assertNotFound();
     }
 }

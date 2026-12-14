@@ -2,7 +2,7 @@
 
 import api from "@/services/api";
 
-export type StaffRole = "superadmin" | "admin";
+export type StaffRole = "superadmin" | "admin" | "dokter";
 
 export const ProfilStaffService = {
 

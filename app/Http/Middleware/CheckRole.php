@@ -7,6 +7,14 @@ use Illuminate\Http\Request;
 
 class CheckRole
 {
+    /** Satu-satunya route yang boleh diakses saat akun wajib ganti password. */
+    private const ROUTE_GANTI_PASSWORD = [
+        'api/superadmin/profil/password',
+        'api/admin/profil/password',
+        'api/dokter/profil/password',
+        'api/pasien/profil/password',
+    ];
+
     public function handle(Request $request, Closure $next, string ...$roles): mixed
     {
         $user = $request->user();
@@ -27,7 +35,7 @@ class CheckRole
         }
 
         if ($user->must_change_password
-            && ! ($request->isMethod('PUT') && $request->is('api/pasien/profil/password'))) {
+            && ! ($request->isMethod('PUT') && $request->is(...self::ROUTE_GANTI_PASSWORD))) {
             return response()->json([
                 'message' => 'Anda harus mengganti password terlebih dahulu.',
                 'code'    => 'PASSWORD_CHANGE_REQUIRED',
