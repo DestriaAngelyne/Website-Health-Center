@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\RateLimiter;
 class ForgotPasswordController extends Controller
 {
     private const MAKS_KIRIM       = 3;    // permintaan kode per email per jendela
-    private const MAKS_PERCOBAAN   = 5;    // kegagalan OTP per email per jendela
+    private const MAKS_PERCOBAAN   = 5;    // kegagalan OTP per tantangan
     private const JENDELA_DETIK    = 600;  // 10 menit
 
     private const PESAN_TIDAK_VALID = 'Kode OTP salah atau sudah tidak berlaku. Silakan minta kode baru.';
@@ -29,7 +29,7 @@ class ForgotPasswordController extends Controller
         ]);
 
         // Batas kirim per email, berlaku sama untuk email terdaftar maupun tidak
-        $kunciKirim = $this->kunci('kirim', $request->email);
+        $kunciKirim = $this->kunciEmail('kirim', $request->email);
         if (RateLimiter::tooManyAttempts($kunciKirim, self::MAKS_KIRIM)) {
             return $this->terlaluBanyak('Terlalu banyak permintaan kode. Silakan coba lagi dalam beberapa menit.');
         }
@@ -88,16 +88,17 @@ class ForgotPasswordController extends Controller
             'otp'   => 'required|string|size:6',
         ]);
 
-        if ($this->terkunci($request->email)) {
-            return $this->terlaluBanyak(self::PESAN_TERKUNCI);
-        }
-
         $record = DB::table('password_reset_tokens')
             ->where('email', $request->email)
             ->first();
+        $kunciPercobaan = $this->kunciPercobaan($request->email, $record?->token);
+
+        if (RateLimiter::tooManyAttempts($kunciPercobaan, self::MAKS_PERCOBAAN)) {
+            return $this->terlaluBanyak(self::PESAN_TERKUNCI);
+        }
 
         if (!$record) {
-            return $this->otpGagal($request->email);
+            return $this->otpGagal($kunciPercobaan);
         }
 
         // Cek apakah OTP sudah kadaluarsa (10 menit)
@@ -106,12 +107,12 @@ class ForgotPasswordController extends Controller
                 ->where('email', $request->email)
                 ->delete();
 
-            return $this->otpGagal($request->email);
+            return $this->otpGagal($kunciPercobaan);
         }
 
         // Cek apakah OTP cocok
         if (!Hash::check($request->otp, $record->token)) {
-            return $this->otpGagal($request->email);
+            return $this->otpGagal($kunciPercobaan);
         }
 
         return response()->json([
@@ -129,16 +130,17 @@ class ForgotPasswordController extends Controller
             'password' => 'required|string|min:8|confirmed',
         ]);
 
-        if ($this->terkunci($request->email)) {
-            return $this->terlaluBanyak(self::PESAN_TERKUNCI);
-        }
-
         $record = DB::table('password_reset_tokens')
             ->where('email', $request->email)
             ->first();
+        $kunciPercobaan = $this->kunciPercobaan($request->email, $record?->token);
+
+        if (RateLimiter::tooManyAttempts($kunciPercobaan, self::MAKS_PERCOBAAN)) {
+            return $this->terlaluBanyak(self::PESAN_TERKUNCI);
+        }
 
         if (!$record) {
-            return $this->otpGagal($request->email);
+            return $this->otpGagal($kunciPercobaan);
         }
 
         // Cek kadaluarsa
@@ -147,18 +149,18 @@ class ForgotPasswordController extends Controller
                 ->where('email', $request->email)
                 ->delete();
 
-            return $this->otpGagal($request->email);
+            return $this->otpGagal($kunciPercobaan);
         }
 
         // Cek OTP
         if (!Hash::check($request->otp, $record->token)) {
-            return $this->otpGagal($request->email);
+            return $this->otpGagal($kunciPercobaan);
         }
 
         $user = User::where('email', $request->email)->first();
 
         if (!$user) {
-            return $this->otpGagal($request->email);
+            return $this->otpGagal($kunciPercobaan);
         }
 
         DB::transaction(function () use ($user, $request) {
@@ -176,7 +178,7 @@ class ForgotPasswordController extends Controller
                 ->delete();
         });
 
-        RateLimiter::clear($this->kunci('cek', $request->email));
+        RateLimiter::clear($kunciPercobaan);
 
         return response()->json([
             'success' => true,
@@ -185,27 +187,26 @@ class ForgotPasswordController extends Controller
     }
 
     // ── Helper ────────────────────────────────────────────────────
-    private function kunci(string $jenis, string $email): string
+    private function kunciEmail(string $jenis, string $email): string
     {
-        return 'otp:' . $jenis . ':' . sha1(mb_strtolower(trim($email)));
+        return $this->kunci($jenis, mb_strtolower(trim($email)));
     }
 
-    private function terkunci(string $email): bool
+    private function kunciPercobaan(string $email, ?string $token): string
     {
-        return RateLimiter::tooManyAttempts($this->kunci('cek', $email), self::MAKS_PERCOBAAN);
+        $identitas = mb_strtolower(trim($email)) . '|' . ($token ?? 'tanpa-otp');
+
+        return $this->kunci('cek', $identitas);
     }
 
-    private function otpGagal(string $email): JsonResponse
+    private function kunci(string $jenis, string $identitas): string
     {
-        $kunci = $this->kunci('cek', $email);
+        return 'otp:' . $jenis . ':' . hash_hmac('sha256', $identitas, (string) config('app.key'));
+    }
+
+    private function otpGagal(string $kunci): JsonResponse
+    {
         RateLimiter::hit($kunci, self::JENDELA_DETIK);
-
-        // Setelah batas tercapai, OTP yang ada dibuang
-        if (RateLimiter::tooManyAttempts($kunci, self::MAKS_PERCOBAAN)) {
-            DB::table('password_reset_tokens')
-                ->where('email', $email)
-                ->delete();
-        }
 
         return response()->json([
             'success' => false,

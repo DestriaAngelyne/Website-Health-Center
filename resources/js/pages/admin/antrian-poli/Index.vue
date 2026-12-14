@@ -104,6 +104,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import api from '@/services/api'
+import { getJudulPoli } from '@/utils/antrianPoli'
 
 const daftarAntrian = ref([])
 const dataSesi = ref({
@@ -116,13 +117,12 @@ const loading = ref(false)
 
 const sesiTerpilih = computed(() => daftarSesi.value.find(s => s.id === sesiDipilih.value))
 
-const judulPoli = computed(() => {
-  if (sesiTerpilih.value) return sesiTerpilih.value.poli
-  const poli = [...new Set(daftarAntrian.value.map(a => a.poli).filter(p => p && p !== '-'))]
-  if (poli.length === 1) return poli[0]
-  if (poli.length > 1) return 'Semua Poli'
-  return dataSesi.value.nama_poli || '...'
-})
+const judulPoli = computed(() => getJudulPoli({
+  sesiTerpilih: sesiTerpilih.value,
+  daftarAntrian: daftarAntrian.value,
+  daftarSesi: daftarSesi.value,
+  namaPoliFallback: dataSesi.value.nama_poli
+}))
 
 const fetchAntrian = async () => {
   loading.value = true

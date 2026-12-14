@@ -50,6 +50,14 @@ class ResetPasswordOtpTest extends TestCase
         $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
     }
 
+    public function test_email_tidak_terdaftar_tidak_mengirim_email(): void
+    {
+        $this->postJson('/api/auth/send-otp', ['email' => 'tidak.ada@example.com'])->assertOk();
+
+        Mail::assertNothingSent();
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => 'tidak.ada@example.com']);
+    }
+
     public function test_pesan_verifikasi_sama_untuk_email_tidak_terdaftar_dan_otp_salah(): void
     {
         $user = User::factory()->create(['role' => 'pasien']);
@@ -80,7 +88,7 @@ class ResetPasswordOtpTest extends TestCase
         $this->postJson('/api/auth/send-otp', ['email' => 'x@example.com'])->assertStatus(429);
     }
 
-    public function test_otp_salah_lima_kali_mengunci_akun_dan_membuang_otp(): void
+    public function test_otp_salah_lima_kali_membatasi_tantangan_tanpa_menghapus_otp(): void
     {
         $user = User::factory()->create(['role' => 'pasien']);
         $this->buatOtp($user->email, '123456');
@@ -90,14 +98,48 @@ class ResetPasswordOtpTest extends TestCase
                 ->assertStatus(400);
         }
 
-        // OTP benar pun ditolak setelah terkunci, dan OTP sudah dihapus
+        // OTP benar pun ditolak setelah tantangan mencapai batas percobaan.
         $this->postJson('/api/auth/verify-otp', ['email' => $user->email, 'otp' => '123456'])
             ->assertStatus(429);
         $this->postJson('/api/auth/new-password', [
             'email' => $user->email, 'otp' => '123456',
             'password' => 'PasswordBaru123', 'password_confirmation' => 'PasswordBaru123',
         ])->assertStatus(429);
-        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+        $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
+    }
+
+    public function test_permintaan_otp_baru_memulai_batas_percobaan_tantangan_baru(): void
+    {
+        $user = User::factory()->create(['role' => 'pasien']);
+        $this->buatOtp($user->email, '123456');
+        $tokenLama = DB::table('password_reset_tokens')->where('email', $user->email)->value('token');
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/auth/verify-otp', ['email' => $user->email, 'otp' => '000000'])
+                ->assertStatus(400);
+        }
+
+        $this->postJson('/api/auth/send-otp', ['email' => $user->email])->assertOk();
+        $tokenBaru = DB::table('password_reset_tokens')->where('email', $user->email)->value('token');
+
+        $this->assertNotSame($tokenLama, $tokenBaru);
+        $this->postJson('/api/auth/verify-otp', ['email' => $user->email, 'otp' => '000000'])
+            ->assertStatus(400);
+    }
+
+    public function test_percobaan_otp_email_tidak_terdaftar_dibatasi_per_identitas(): void
+    {
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/auth/verify-otp', [
+                'email' => 'tidak.ada@example.com',
+                'otp' => '000000',
+            ])->assertStatus(400);
+        }
+
+        $this->postJson('/api/auth/verify-otp', [
+            'email' => 'tidak.ada@example.com',
+            'otp' => '000000',
+        ])->assertStatus(429);
     }
 
     public function test_reset_password_mencabut_semua_token_sanctum(): void

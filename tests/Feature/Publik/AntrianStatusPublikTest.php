@@ -10,6 +10,7 @@ use App\Models\SesiAntrian;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class AntrianStatusPublikTest extends TestCase
@@ -72,9 +73,11 @@ class AntrianStatusPublikTest extends TestCase
         $this->assertStringNotContainsString(self::NAMA_PASIEN, $res->getContent());
     }
 
-    public function test_status_publik_tetap_menampilkan_informasi_antrean(): void
+    public function test_status_publik_memakai_fallback_nomor_gabungan_tanpa_kolom_opsional(): void
     {
         $this->buatAntrian();
+
+        $this->assertFalse(Schema::hasColumn((new Antrian())->getTable(), 'nomor_display'));
 
         $this->getJson('/api/antrian/status?nomor=F-001')
             ->assertOk()
