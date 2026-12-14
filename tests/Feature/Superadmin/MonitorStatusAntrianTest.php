@@ -42,7 +42,12 @@ class MonitorStatusAntrianTest extends TestCase
         Event::fake([AntrianDipanggil::class, AntrianSelesai::class, AntrianDilewati::class]);
     }
 
-    private function buatAntrian(string $status, ?string $catatanDokter = null): Antrian
+    private function buatAntrian(
+        string $status,
+        ?string $catatanDokter = null,
+        string $jenisPasien = 'umum',
+        string $jenisKunjungan = 'baru',
+    ): Antrian
     {
         $n = ++$this->urut;
 
@@ -75,9 +80,22 @@ class MonitorStatusAntrianTest extends TestCase
         return Antrian::forceCreate([
             'sesi_antrian_id' => $this->dasar['sesi']->id, 'pasien_id' => $pasien->id, 'poli_id' => $this->dasar['poli']->id,
             'dokter_id' => $this->dasar['dokter']->id, 'loket_user_id' => $this->dasar['admin']->id, 'kode_antrian' => 'F',
-            'nomor_antrian' => $n, 'tanggal' => today()->toDateString(), 'jenis_kunjungan' => 'baru',
-            'jenis_pasien' => 'umum', 'status' => $status, 'catatan_dokter' => $catatanDokter, 'waktu_daftar' => now(),
+            'nomor_antrian' => $n, 'tanggal' => today()->toDateString(), 'jenis_kunjungan' => $jenisKunjungan,
+            'jenis_pasien' => $jenisPasien, 'status' => $status, 'catatan_dokter' => $catatanDokter, 'waktu_daftar' => now(),
         ]);
+    }
+
+    public function test_monitor_menggunakan_jenis_pasien_untuk_label_jaminan(): void
+    {
+        $umum = $this->buatAntrian('menunggu', null, 'umum', 'lama');
+        $bpjs = $this->buatAntrian('menunggu', null, 'bpjs', 'baru');
+
+        $antrian = collect(
+            $this->getJson('/api/superadmin/antrian/monitor')->assertOk()->json('data.antrian')
+        )->keyBy('id');
+
+        $this->assertSame('Umum', $antrian->get($umum->id)['jaminan']);
+        $this->assertSame('BPJS', $antrian->get($bpjs->id)['jaminan']);
     }
 
     private function statusDb(Antrian $a): string

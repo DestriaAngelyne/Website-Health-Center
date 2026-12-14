@@ -75,7 +75,7 @@ class MonitorController extends Controller
                     'pasien'        => $a->pasien?->nama ?? '-',
                     'poli'          => $a->poli?->nama ?? '-',
                     'dokter'        => $a->dokter?->nama ?? '-',
-                    'jaminan'       => $a->jenis_kunjungan === 'bpjs' ? 'BPJS' : 'Umum',
+                    'jaminan'       => $a->jenis_pasien === 'bpjs' ? 'BPJS' : 'Umum',
                     'status'        => $a->status ?? 'menunggu',
                     'waktu_daftar'  => $a->waktu_daftar
                                         ? Carbon::parse($a->waktu_daftar)->format('H:i')
