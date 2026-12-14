@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Pasien;
 use App\Http\Controllers\Controller;
 use App\Models\Antrian;
 use App\Models\Dokter;
+use App\Models\JadwalDokter;
 use App\Models\Poli;
 use App\Models\SesiAntrian;
 use Illuminate\Http\Request;
@@ -47,29 +48,45 @@ class DaftarAntrianController extends Controller
         return response()->json(['data' => $dokter]);
     }
 
-    // GET /api/pasien/pendaftaran/sesi?dokter_id=&poli_id=
+    // GET /api/pasien/pendaftaran/sesi?poli_id=&tanggal_mulai=&tanggal_selesai=
     public function getSesi(Request $request)
     {
         $request->validate([
-            'dokter_id' => 'required|exists:dokter,id',
+            'poli_id'        => 'required|integer|exists:poli,id',
+            'tanggal_mulai'  => 'required|date_format:Y-m-d|after_or_equal:today',
+            'tanggal_selesai' => 'required|date_format:Y-m-d|after_or_equal:tanggal_mulai',
         ]);
 
-        $mulai   = Carbon::today();
-        $selesai = Carbon::today()->addDays(6);
+        $mulai = Carbon::parse($request->tanggal_mulai)->startOfDay();
+        $selesai = Carbon::parse($request->tanggal_selesai)->startOfDay();
 
-        $query = SesiAntrian::where('dokter_id', $request->dokter_id)
-            ->whereBetween('tanggal', [$mulai, $selesai])
-            ->whereIn('status', ['aktif', 'buka'])
-            ->orderBy('tanggal')
-            ->orderBy('jam_buka');
-
-        if ($request->poli_id) {
-            $query->where('poli_id', $request->poli_id);
+        if ($mulai->diffInDays($selesai) > 30) {
+            return response()->json([
+                'message' => 'Rentang tanggal pencarian maksimal 31 hari.',
+            ], 422);
         }
 
-        $sesi = $query->get()->map(function ($s) {
-            $terpakai = $s->antrian()->whereNotIn('status', ['batal'])->count();
-            $sisa     = max(0, $s->kuota - $terpakai);
+        $sesi = SesiAntrian::where('poli_id', $request->poli_id)
+            ->whereDate('tanggal', '>=', $mulai->toDateString())
+            ->whereDate('tanggal', '<=', $selesai->toDateString())
+            ->whereDate('tanggal', '>=', today()->toDateString())
+            ->whereIn('status', ['aktif', 'buka'])
+            ->where('kuota', '>', 0)
+            ->whereHas('poli', fn ($query) => $query->where('is_active', true))
+            ->orderBy('tanggal')
+            ->orderBy('jam_buka')
+            ->orderBy('id')
+            ->get();
+
+        $data = $sesi->map(function ($s) {
+            $penugasan = $this->jadwalTerpilih($s);
+            if (!$penugasan) {
+                return null;
+            }
+
+            $terpakai = array_sum($penugasan['terpakai']);
+            $sisa = max(0, $s->kuota - $terpakai);
+            $dokter = $penugasan['jadwal']->dokter;
 
             return [
                 'id'          => $s->id,
@@ -82,23 +99,23 @@ class DaftarAntrianController extends Controller
                 'terpakai'    => $terpakai,
                 'sisa'        => $sisa,
                 'is_full'     => $sisa <= 0,
+                'dokter'      => $dokter->nama,
+                'spesialis'   => $dokter->spesialis,
             ];
-        });
+        })->filter()->values();
 
-        return response()->json(['data' => $sesi]);
+        return response()->json(['data' => $data]);
     }
 
     // POST /api/pasien/pendaftaran/daftar
     public function daftar(Request $request)
     {
         $request->validate([
-            'poli_id'   => 'required|exists:poli,id',
-            'dokter_id' => 'required|exists:dokter,id',
-            'sesi_id'   => 'nullable|exists:sesi_antrian,id',
-            'tanggal'   => 'nullable|date|after_or_equal:today',
-            'jaminan'   => 'nullable|string|in:BPJS,Umum',
-            'no_bpjs'   => 'nullable|string',
-            'keluhan'   => 'required|string|max:500',
+            'poli_id'  => 'required|integer|exists:poli,id',
+            'sesi_id'  => 'required|integer|exists:sesi_antrian,id',
+            'tanggal'  => 'required|date_format:Y-m-d|after_or_equal:today',
+            'jaminan'  => 'required|string|in:BPJS,Umum',
+            'keluhan'  => 'required|string|max:500',
         ], [
             'keluhan.required' => 'Keluhan wajib diisi.',
         ]);
@@ -112,58 +129,23 @@ class DaftarAntrianController extends Controller
             ], 422);
         }
 
-        if (! Dokter::where('id', $request->dokter_id)->where('poli_id', $request->poli_id)->exists()) {
-            return response()->json(['message' => 'Dokter tidak berada pada poli yang dipilih.'], 422);
-        }
         return DB::transaction(function () use ($request, $pasien) {
+            $sesi = SesiAntrian::with('poli')
+                ->lockForUpdate()
+                ->findOrFail($request->sesi_id);
 
-            if ($request->filled('sesi_id')) {
-                $sesi = SesiAntrian::with(['poli', 'dokter'])->findOrFail($request->sesi_id);
-            } else {
-                if (!$request->filled('tanggal')) {
-                    return response()->json([
-                        'message' => 'Tanggal wajib diisi jika sesi tidak dipilih.',
-                    ], 422);
-                }
-
-                $tanggal = Carbon::parse($request->tanggal)->toDateString();
-
-                $sesi = SesiAntrian::with(['poli', 'dokter'])
-                    ->where('dokter_id', $request->dokter_id)
-                    ->where('poli_id',   $request->poli_id)
-                    ->where('tanggal',   $tanggal)
-                    ->whereIn('status',  ['aktif', 'buka'])
-                    ->first();
-
-                if (!$sesi) {
-                    $hari   = Carbon::parse($tanggal)->locale('id')->isoFormat('dddd');
-                    $jadwal = \App\Models\JadwalDokter::where('dokter_id', $request->dokter_id)
-                        ->where('hari', $hari)
-                        ->where('is_active', true)
-                        ->first();
-                    
-                    if (!$jadwal) {
-                        return response()->json(['message' => 'Dokter tidak memiliki jadwal praktik pada tanggal tersebut.'], 422);
-                    }
-                    
-                    $sesi = SesiAntrian::create([
-                        'dokter_id'      => $request->dokter_id,
-                        'poli_id'        => $request->poli_id,
-                        'tanggal'        => $tanggal,
-                        'jam_buka'       => $jadwal->jam_mulai,
-                        'jam_tutup'      => $jadwal->jam_selesai,
-                        'kuota'          => $jadwal->kuota,
-                        'nomor_terakhir' => 0,
-                        'status'         => 'aktif',
-                    ]);
-                    $sesi->load(['poli', 'dokter']);
-                }
+            if ((int) $sesi->poli_id !== (int) $request->poli_id) {
+                return response()->json(['message' => 'Sesi antrian tidak sesuai dengan poli yang dipilih.'], 422);
             }
 
-            $sesi = SesiAntrian::with(['poli', 'dokter'])->lockForUpdate()->findOrFail($sesi->id);
-            if ((int) $sesi->poli_id !== (int) $request->poli_id || (int) $sesi->dokter_id !== (int) $request->dokter_id) {
-                return response()->json(['message' => 'Sesi antrian tidak sesuai dengan poli dan dokter yang dipilih.'], 422);
+            if ($sesi->tanggal->toDateString() !== $request->tanggal) {
+                return response()->json(['message' => 'Sesi antrian tidak sesuai dengan tanggal yang dipilih.'], 422);
             }
+
+            if (!$sesi->poli || !$sesi->poli->is_active) {
+                return response()->json(['message' => 'Poli pada sesi ini sudah tidak aktif.'], 422);
+            }
+
             if ($sesi->tanggal->toDateString() < today()->toDateString()) {
                 return response()->json(['message' => 'Sesi antrian tersebut sudah lewat.'], 422);
             }
@@ -173,6 +155,15 @@ class DaftarAntrianController extends Controller
                     'message' => 'Sesi antrian sudah ditutup.',
                 ], 422);
             }
+
+            $penugasan = $this->jadwalTerpilih($sesi);
+            if (!$penugasan) {
+                return response()->json([
+                    'message' => 'Tidak ada dokter aktif dengan jadwal yang sesuai untuk sesi ini.',
+                ], 422);
+            }
+
+            $dokter = $penugasan['jadwal']->dokter;
 
             $sudahDaftar = Antrian::where('pasien_id',       $pasien->id)
                 ->where('sesi_antrian_id', $sesi->id)
@@ -192,16 +183,19 @@ class DaftarAntrianController extends Controller
                 ], 422);
             }
 
-            $nomorUrut   = $sesi->nomor_terakhir + 1;
+            $nomorTerakhirTersimpan = (int) Antrian::where('sesi_antrian_id', $sesi->id)
+                ->max('nomor_antrian');
+            $nomorUrut = max((int) $sesi->nomor_terakhir, $nomorTerakhirTersimpan) + 1;
             $kodeAntrian = strtoupper($sesi->poli->singkatan ?? $sesi->poli->kode ?? 'A');
 
-            $sesi->increment('nomor_terakhir');
+            $sesi->nomor_terakhir = $nomorUrut;
+            $sesi->save();
 
             $antrian = Antrian::create([
                 'sesi_antrian_id' => $sesi->id,
                 'pasien_id'       => $pasien->id,
                 'poli_id'         => $sesi->poli_id,
-                'dokter_id'       => $sesi->dokter_id,
+                'dokter_id'       => $dokter->id,
                 'kode_antrian'    => $kodeAntrian,
                 'nomor_antrian'   => $nomorUrut,
                 'tanggal'         => $sesi->tanggal,
@@ -221,7 +215,7 @@ class DaftarAntrianController extends Controller
                     'nomor_display' => $kodeAntrian . '-' . str_pad($nomorUrut, 3, '0', STR_PAD_LEFT),
                     'status'        => $antrian->status,
                     'poli'          => $sesi->poli->nama,
-                    'dokter'        => $sesi->dokter->nama,
+                    'dokter'        => $dokter->nama,
                     'tanggal'       => $sesi->tanggal->format('Y-m-d'),
                     'tanggal_fmt'   => $sesi->tanggal->locale('id')->isoFormat('dddd, D MMMM Y'),
                     'jam_buka'      => substr($sesi->jam_buka, 0, 5),
@@ -231,6 +225,52 @@ class DaftarAntrianController extends Controller
                 ],
             ], 201);
         });
+    }
+
+    /**
+     * Pilih dokter aktif dengan jadwal yang tepat untuk sesi operasional ini.
+     * Beban dibagi menurut rasio antrean/kuota jadwal; seri dipecahkan dengan ID dokter.
+     */
+    private function jadwalTerpilih(SesiAntrian $sesi): ?array
+    {
+        if (!$sesi->poli?->is_active || !$sesi->jam_buka || !$sesi->jam_tutup) {
+            return null;
+        }
+
+        $hari = strtolower(Carbon::parse($sesi->tanggal)->locale('id')->isoFormat('dddd'));
+        $jadwal = JadwalDokter::where('poli_id', $sesi->poli_id)
+            ->where('hari', $hari)
+            ->where('jam_mulai', substr((string) $sesi->jam_buka, 0, 8))
+            ->where('jam_selesai', substr((string) $sesi->jam_tutup, 0, 8))
+            ->where('kuota', '>', 0)
+            ->where('is_active', true)
+            ->whereHas('dokter', fn ($query) => $query
+                ->where('poli_id', $sesi->poli_id)
+                ->where('is_active', true))
+            ->with('dokter')
+            ->orderBy('dokter_id')
+            ->get();
+
+        if ($jadwal->isEmpty()) {
+            return null;
+        }
+
+        $terpakai = Antrian::where('sesi_antrian_id', $sesi->id)
+            ->whereNotIn('status', ['batal'])
+            ->selectRaw('dokter_id, COUNT(*) as jumlah')
+            ->groupBy('dokter_id')
+            ->pluck('jumlah', 'dokter_id')
+            ->all();
+
+        $jadwalTerpilih = $jadwal->sort(function ($a, $b) use ($terpakai) {
+            $jumlahA = (int) ($terpakai[$a->dokter_id] ?? 0);
+            $jumlahB = (int) ($terpakai[$b->dokter_id] ?? 0);
+            $rasio = ($jumlahA * (int) $b->kuota) <=> ($jumlahB * (int) $a->kuota);
+
+            return $rasio ?: ($a->dokter_id <=> $b->dokter_id);
+        })->first();
+
+        return ['jadwal' => $jadwalTerpilih, 'terpakai' => $terpakai];
     }
 
     // GET /api/pasien/pendaftaran/cek-antrian-aktif

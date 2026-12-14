@@ -42,18 +42,22 @@ export const PasienService = {
     return api.get(`/pasien/pendaftaran/dokter/${poliId}`);
   },
 
-  getSesi(poliId: number, dokterId: number) {
+  getSesi(poliId: number, tanggalMulai: string, tanggalSelesai: string) {
     return api.get("/pasien/pendaftaran/sesi", {
-      params: { poli_id: poliId, dokter_id: dokterId },
+      params: {
+        poli_id: poliId,
+        tanggal_mulai: tanggalMulai,
+        tanggal_selesai: tanggalSelesai,
+      },
     });
   },
 
   daftarAntrian(payload: {
-    poli_id         : number;
-    dokter_id       : number;
-    sesi_antrian_id : number;
-    jenis_kunjungan?: string;
-    catatan?        : string;
+    poli_id : number;
+    sesi_id : number;
+    tanggal : string;
+    jaminan : "BPJS" | "Umum";
+    keluhan : string;
   }) {
     return api.post("/pasien/pendaftaran/daftar", payload);
   },

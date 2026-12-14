@@ -107,59 +107,23 @@
 
           <div v-if="loadingPoli" class="loading-center"><span class="spinner spinner-dark"></span></div>
 
-          <template v-else>
-            <div class="kategori-block" v-if="poliUmum.length > 0">
-              <div class="kategori-header">
-                <div class="kategori-icon-wrap kategori-umum">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" style="width:14px;height:14px"><circle cx="10" cy="10" r="8"/><path d="M10 6v4M10 13v.5"/></svg>
-                </div>
-                <div>
-                  <div class="kategori-title">Poli Umum &amp; Dasar</div>
-                  <div class="kategori-sub">Pelayanan kesehatan primer dan dasar</div>
-                </div>
-              </div>
-              <div class="poli-grid">
-                <div v-for="poli in poliUmum" :key="poli.id"
-                  class="poli-card"
-                  :class="{ selected: form.poli_id === poli.id }"
-                  @click="selectPoli(poli)">
-                  <div class="poli-icon" :style="getPoliUmumStyle(poli.nama).iconStyle">{{ poliInitial(poli.nama) }}</div>
-                  <div class="poli-name">{{ poli.nama }}</div>
-                  <div class="poli-desc">{{ poli.keterangan || 'Pelayanan poliklinik' }}</div>
-                  <div class="poli-tag" :style="getPoliUmumStyle(poli.nama).iconStyle">{{ getPoliUmumStyle(poli.nama).tag }}</div>
-                  <div v-if="form.poli_id === poli.id" class="poli-check">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 8l3 3 7-7"/></svg>
-                  </div>
-                </div>
+          <div v-else-if="poliList.length === 0" class="empty-inline">
+            Belum ada poli aktif yang dapat dipilih.
+          </div>
+          <div v-else class="poli-grid">
+            <div v-for="poli in poliList" :key="poli.id"
+              class="poli-card"
+              :class="{ selected: form.poli_id === poli.id }"
+              @click="selectPoli(poli)">
+              <div class="poli-icon">{{ poliInitial(poli.nama) }}</div>
+              <div class="poli-name">{{ poli.nama }}</div>
+              <div class="poli-desc">{{ poli.keterangan || 'Pelayanan poliklinik' }}</div>
+              <div class="poli-tag">{{ poli.kode }}</div>
+              <div v-if="form.poli_id === poli.id" class="poli-check">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 8l3 3 7-7"/></svg>
               </div>
             </div>
-
-            <div class="kategori-block">
-              <div class="kategori-header">
-                <div class="kategori-icon-wrap kategori-spesialis">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" style="width:14px;height:14px"><path d="M9 3H5a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2V9M15 3l2 2-7 7H8v-2l7-7z"/></svg>
-                </div>
-                <div>
-                  <div class="kategori-title">Poli Spesialis &amp; Sub-Spesialis</div>
-                  <div class="kategori-sub">Penanganan penyakit oleh dokter spesialis</div>
-                </div>
-              </div>
-              <div class="poli-grid">
-                <div v-for="sp in SPESIALIS_STATIS" :key="sp.key"
-                  class="poli-card"
-                  :class="{ selected: form.poli_id !== null && (form.poli_id === spGetId(sp) || (spGetId(sp) === null && form.poli_id === -(SPESIALIS_STATIS.findIndex(s => s.key === sp.key)+1))) }"
-                  @click="pilihPoliSpesialis(sp)">
-                  <div class="poli-icon" :style="sp.iconStyle">{{ sp.initial }}</div>
-                  <div class="poli-name">{{ sp.nama_poli }}</div>
-                  <div class="poli-desc">{{ sp.keterangan }}</div>
-                  <div class="poli-tag">{{ sp.tag }}</div>
-                  <div v-if="form.poli_id !== null && form.poli_id === spGetId(sp)" class="poli-check">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 8l3 3 7-7"/></svg>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </template>
+          </div>
 
           <!-- STEP 1 NAV -->
           <div class="step-nav">
@@ -179,8 +143,8 @@
         <!-- STEP 2 -->
         <div v-if="step === 2" class="step-content">
           <div class="step-header">
-            <h2 class="step-title">Pilih Dokter &amp; Jadwal</h2>
-            <p class="step-desc">Pilih dokter dan tanggal kunjungan</p>
+            <h2 class="step-title">Pilih Tanggal &amp; Jadwal</h2>
+            <p class="step-desc">Pilih tanggal dan sesi yang masih tersedia di poli pilihan Anda</p>
           </div>
 
           <div class="selected-poli-badge">
@@ -188,65 +152,54 @@
             <button @click="resetStep1">Ganti Poli</button>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Pilih Dokter</label>
-            <div v-if="loadingDokter" class="loading-center" style="padding:20px 0"><span class="spinner spinner-dark"></span></div>
-            <div v-else-if="dokterList.length === 0" class="empty-inline">
-              <template v-if="Number(form.poli_id) < 0">Poli spesialis ini belum tersedia di puskesmas ini.</template>
-              <template v-else>Tidak ada dokter tersedia untuk poli ini.</template>
-            </div>
-            <div v-else class="dokter-list">
-              <div v-for="d in dokterList" :key="d.id"
-                class="dokter-card" :class="{ selected: form.dokter_id === d.id }"
-                @click="pilihDokter(d)">
-                <div class="dokter-avatar">{{ (d.nama_dokter ?? d.nama)?.charAt(0)?.toUpperCase() }}</div>
-                <div class="dokter-info">
-                  <div class="dokter-name">{{ d.nama_dokter ?? d.nama }}</div>
-                  <div class="dokter-spesialis">{{ d.spesialis || (selectedPoli?.nama ?? selectedPoli?.nama_poli) }}</div>
-                </div>
-                <div v-if="form.dokter_id === d.id" class="dokter-check">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 8l3 3 7-7"/></svg>
-                </div>
-              </div>
-            </div>
+          <div v-if="loadingProfil" class="profile-notice">Memeriksa profil pasien...</div>
+          <div v-else-if="profilError" class="profile-notice profile-notice-error">
+            {{ profilError }}
+            <button type="button" @click="loadProfil">Coba lagi</button>
+          </div>
+          <div v-else-if="!profilLengkap" class="profile-notice profile-notice-error">
+            Profil pasien belum lengkap. Lengkapi data tersimpan sebelum mendaftar.
+            <router-link to="/pasien/profil/edit">Lengkapi profil</router-link>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Jenis Jaminan</label>
-            <div class="jaminan-list">
-              <div class="jaminan-card" :class="{ selected: form.jaminan === 'BPJS' }" @click="form.jaminan = 'BPJS'">
-                <div class="jaminan-icon-wrap" :class="{ selected: form.jaminan === 'BPJS' }">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-                </div>
-                <div class="jaminan-name">BPJS Kesehatan</div>
-              </div>
-              <div class="jaminan-card" :class="{ selected: form.jaminan === 'Umum' }" @click="form.jaminan = 'Umum'">
-                <div class="jaminan-icon-wrap" :class="{ selected: form.jaminan === 'Umum' }">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-                </div>
-                <div class="jaminan-name">Umum</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- TANGGAL PICKER — 5 hari ke depan mulai hari ini -->
-          <div class="form-group" v-if="form.dokter_id">
             <label class="form-label">Pilih Tanggal</label>
             <div class="tanggal-grid">
-              <div v-for="tgl in limahariKedepan" :key="tgl.tanggal"
-                class="tanggal-card"
+              <button v-for="tgl in tanggalPilihan" :key="tgl.tanggal"
+                type="button" class="tanggal-card"
                 :class="{ selected: form.tanggal_dipilih === tgl.tanggal }"
                 @click="pilihTanggal(tgl.tanggal)">
-                <div class="tanggal-hari">{{ tgl.hari }}</div>
-                <div class="tanggal-angka">{{ tgl.tgl }}</div>
-                <div class="tanggal-bulan">{{ tgl.bulan_tahun }}</div>
-              </div>
+                <span class="tanggal-hari">{{ tgl.hari }}</span>
+                <span class="tanggal-angka">{{ tgl.tgl }}</span>
+                <span class="tanggal-bulan">{{ tgl.bulan_tahun }}</span>
+              </button>
             </div>
           </div>
 
-          <div v-else class="sesi-placeholder">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="1.5" style="width:32px;height:32px"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
-            <span>Pilih dokter terlebih dahulu untuk melihat jadwal</span>
+          <div class="form-group">
+            <label class="form-label">Sesi dan Dokter yang Bertugas</label>
+            <div v-if="loadingSesi" class="loading-center"><span class="spinner spinner-dark"></span><span>Memuat jadwal...</span></div>
+            <div v-else-if="!form.tanggal_dipilih" class="empty-inline">Pilih tanggal untuk melihat sesi yang tersedia.</div>
+            <div v-else-if="scheduleError" class="empty-inline">Jadwal belum dapat dimuat. Coba muat ulang.</div>
+            <div v-else-if="selectedDateSessions.length === 0" class="empty-inline">
+              Belum ada sesi aktif untuk tanggal ini. Silakan pilih tanggal lain.
+            </div>
+            <div v-else class="sesi-list">
+              <button v-for="sesi in selectedDateSessions" :key="sesi.id"
+                type="button" class="sesi-card"
+                :class="{ selected: form.sesi_id === sesi.id, full: sesi.is_full }"
+                :disabled="sesi.is_full"
+                @click="pilihSesi(sesi)">
+                <span class="sesi-jam">{{ sesi.jam_buka }}–{{ sesi.jam_tutup }}</span>
+                <span class="sesi-dokter">Dokter: {{ sesi.dokter }}</span>
+                <span class="sesi-kuota" :class="{ 'kuota-penuh': sesi.is_full }">
+                  {{ sesi.is_full ? 'Kuota penuh' : `Sisa kuota ${sesi.sisa}` }}
+                </span>
+              </button>
+            </div>
+            <button v-if="scheduleError" class="btn-retry" type="button" @click="loadSesi">
+              Coba muat ulang jadwal
+            </button>
           </div>
 
           <div class="step-nav">
@@ -254,8 +207,8 @@
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 10H4M10 16l-6-6 6-6"/></svg>
               Kembali
             </button>
-            <button class="btn-next" @click="nextToStep3" :disabled="!form.dokter_id || !form.tanggal_dipilih || !form.jaminan">
-              Lanjut — Data Diri
+            <button class="btn-next" @click="nextToStep3" :disabled="!selectedSesi || selectedSesi.is_full">
+              Lanjut — Informasi Kunjungan
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10h12M10 4l6 6-6 6"/></svg>
             </button>
           </div>
@@ -263,47 +216,38 @@
 
         <!-- STEP 3 -->
         <div v-if="step === 3" class="step-content">
-          <h2 class="step-title">Data Diri Pasien</h2>
+          <h2 class="step-title">Informasi Kunjungan</h2>
+          <p class="step-desc">Periksa profil tersimpan, pilih jenis jaminan, dan tuliskan keluhan.</p>
           <div class="form-card">
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label required">Nama Lengkap</label>
-                <input v-model="form.nama" type="text" class="form-input" placeholder="Sesuai KTP"/>
-              </div>
-              <div class="form-group">
-                <label class="form-label required">NIK</label>
-                <input v-model="form.nik" type="text" class="form-input" placeholder="16 digit NIK" maxlength="16" @input="form.nik = form.nik.replace(/\D/g, '')"/>
+            <div class="kunjungan-ringkas">
+              <div><span>Pasien</span><strong>{{ profil?.nama_lengkap }}</strong></div>
+              <div><span>Poliklinik</span><strong>{{ selectedPoli?.nama }}</strong></div>
+              <div><span>Jadwal</span><strong>{{ tanggalDipilihFmt }}, {{ selectedSesi?.jam_buka }}–{{ selectedSesi?.jam_tutup }}</strong></div>
+              <div><span>Dokter bertugas</span><strong>{{ selectedSesi?.dokter }}</strong></div>
+            </div>
+            <div v-if="profil?.no_bpjs" class="profil-bpjs">Nomor BPJS pada profil: {{ profil.no_bpjs }}</div>
+            <router-link v-if="form.jaminan === 'BPJS' && !profil?.no_bpjs" to="/pasien/profil/edit" class="profil-warning">
+              Nomor BPJS belum tersimpan di profil. Lengkapi profil sebelum memilih jaminan BPJS.
+            </router-link>
+
+            <div class="form-group">
+              <label class="form-label">Jenis Jaminan</label>
+              <div class="jaminan-list">
+                <button type="button" class="jaminan-card" :class="{ selected: form.jaminan === 'BPJS' }" @click="form.jaminan = 'BPJS'">
+                  <span class="jaminan-icon-wrap" :class="{ selected: form.jaminan === 'BPJS' }">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                  </span>
+                  <span class="jaminan-name">BPJS Kesehatan</span>
+                </button>
+                <button type="button" class="jaminan-card" :class="{ selected: form.jaminan === 'Umum' }" @click="form.jaminan = 'Umum'">
+                  <span class="jaminan-icon-wrap" :class="{ selected: form.jaminan === 'Umum' }">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+                  </span>
+                  <span class="jaminan-name">Umum</span>
+                </button>
               </div>
             </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label required">Tanggal Lahir</label>
-                <input v-model="form.tgl_lahir" type="date" class="form-input" :max="today"/>
-              </div>
-              <div class="form-group">
-                <label class="form-label required">Jenis Kelamin</label>
-                <div class="radio-group">
-                  <label class="radio-card" :class="{ selected: form.jk === 'L' }">
-                    <input type="radio" v-model="form.jk" value="L" style="display:none"/>
-                    Laki-laki
-                  </label>
-                  <label class="radio-card" :class="{ selected: form.jk === 'P' }">
-                    <input type="radio" v-model="form.jk" value="P" style="display:none"/>
-                    Perempuan
-                  </label>
-                </div>
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label required">No. Telepon</label>
-                <input v-model="form.telepon" type="text" class="form-input" placeholder="08xxxxxxxxxx" @input="form.telepon = form.telepon.replace(/\D/g, '')"/>
-              </div>
-              <div class="form-group" v-if="form.jaminan === 'BPJS'">
-                <label class="form-label required">No. BPJS</label>
-                <input v-model="form.no_bpjs" type="text" class="form-input" placeholder="Nomor BPJS" @input="form.no_bpjs = form.no_bpjs.replace(/\D/g, '')"/>
-              </div>
-            </div>
+
             <div class="form-group">
               <label for="keluhan" class="form-label required">Keluhan Utama</label>
               <textarea id="keluhan" v-model="form.keluhan" class="form-input" :class="{ 'is-invalid': keluhanTouched && !(form.keluhan || '').trim() }" rows="3" maxlength="500" placeholder="Contoh: demam dan batuk sejak 2 hari" :aria-invalid="keluhanTouched && !(form.keluhan || '').trim()" aria-describedby="keluhan-note" @blur="keluhanTouched = true"></textarea>
@@ -325,7 +269,7 @@
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 10H4M10 16l-6-6 6-6"/></svg>
               Kembali
             </button>
-            <button class="btn-next" @click="step = 4" :disabled="!(form.keluhan || '').trim() || !form.nama || !form.nik || !form.tgl_lahir || !form.jk || !form.telepon">
+            <button class="btn-next" @click="step = 4" :disabled="!(form.keluhan || '').trim() || !form.jaminan || (form.jaminan === 'BPJS' && !profil?.no_bpjs)">
               Lanjut — Konfirmasi
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10h12M10 4l6 6-6 6"/></svg>
             </button>
@@ -350,14 +294,11 @@
             <div class="konfirmasi-separator"></div>
             <div class="konfirmasi-grid">
               <div class="konfirmasi-item"><span class="k-label">Poliklinik</span><span class="k-value">{{ selectedPoli?.nama_poli ?? selectedPoli?.nama }}</span></div>
-              <div class="konfirmasi-item"><span class="k-label">Dokter</span><span class="k-value">{{ selectedDokter?.nama_dokter ?? selectedDokter?.nama }}</span></div>
+              <div class="konfirmasi-item"><span class="k-label">Dokter</span><span class="k-value">{{ selectedSesi?.dokter }}</span></div>
               <div class="konfirmasi-item"><span class="k-label">Jaminan</span><span class="k-value"><span class="badge-jaminan">{{ form.jaminan }}</span></span></div>
-              <div class="konfirmasi-item"><span class="k-label">Tanggal</span><span class="k-value">{{ tanggalDipilihFmt }}</span></div>
-              <div class="konfirmasi-separator" style="grid-column:span 2"></div>
-              <div class="konfirmasi-item"><span class="k-label">Nama</span><span class="k-value">{{ form.nama }}</span></div>
-              <div class="konfirmasi-item"><span class="k-label">NIK</span><span class="k-value">{{ form.nik }}</span></div>
-              <div class="konfirmasi-item"><span class="k-label">Telepon</span><span class="k-value">{{ form.telepon }}</span></div>
-              <div v-if="form.no_bpjs" class="konfirmasi-item"><span class="k-label">No. BPJS</span><span class="k-value">{{ form.no_bpjs }}</span></div>
+              <div class="konfirmasi-item"><span class="k-label">Tanggal &amp; sesi</span><span class="k-value">{{ tanggalDipilihFmt }}, {{ selectedSesi?.jam_buka }}–{{ selectedSesi?.jam_tutup }}</span></div>
+              <div class="konfirmasi-item"><span class="k-label">Pasien</span><span class="k-value">{{ profil?.nama_lengkap }}</span></div>
+              <div v-if="form.jaminan === 'BPJS'" class="konfirmasi-item"><span class="k-label">No. BPJS</span><span class="k-value">{{ profil?.no_bpjs }}</span></div>
               <div v-if="form.keluhan" class="konfirmasi-item full"><span class="k-label">Keluhan</span><span class="k-value">{{ form.keluhan }}</span></div>
             </div>
           </div>
@@ -402,10 +343,11 @@
             </div>
 
             <div class="tiket-info">
-              <div class="tiket-row"><span>Dokter</span><span>{{ selectedDokter?.nama_dokter ?? selectedDokter?.nama }}</span></div>
-              <div class="tiket-row"><span>Tanggal</span><span>{{ tanggalDipilihFmt }}</span></div>
+              <div class="tiket-row"><span>Dokter</span><span>{{ tiket?.dokter ?? selectedSesi?.dokter }}</span></div>
+              <div class="tiket-row"><span>Tanggal</span><span>{{ tiket?.tanggal_fmt ?? tanggalDipilihFmt }}</span></div>
+              <div class="tiket-row"><span>Jam</span><span>{{ tiket?.jam_buka ?? selectedSesi?.jam_buka }}–{{ tiket?.jam_tutup ?? selectedSesi?.jam_tutup }}</span></div>
               <div class="tiket-row"><span>Jaminan</span><span>{{ form.jaminan }}</span></div>
-              <div class="tiket-row"><span>Nama</span><span>{{ form.nama }}</span></div>
+              <div class="tiket-row"><span>Nama</span><span>{{ profil?.nama_lengkap }}</span></div>
             </div>
             <div class="tiket-footer">Tunjukkan nomor ini saat tiba di puskesmas</div>
           </div>
@@ -452,26 +394,7 @@ const handleClickOutside = (e: MouseEvent) => {
   if (!(e.target as HTMLElement).closest('.user-menu')) userDropdownOpen.value = false
 }
 
-onMounted(async () => {
-  document.addEventListener('click', handleClickOutside)
-  if (authStore.token && !authStore.user) await authStore.fetchUser()
-  await loadPoli()
-  if (authStore.isLoggedIn && authStore.user?.role === 'pasien') {
-    try {
-      const res = await api.get('/pasien/profil')
-      const p = res.data.data
-      form.value.nama      = p.nama_lengkap ?? p.nama ?? ''
-      form.value.nik       = p.nik ?? ''
-      form.value.tgl_lahir = p.tanggal_lahir ?? ''
-      form.value.jk        = p.jenis_kelamin ?? ''
-      form.value.telepon   = p.no_telepon ?? p.no_hp ?? ''
-      form.value.no_bpjs   = p.no_bpjs ?? ''
-    } catch { /* silent */ }
-  }
-})
-onUnmounted(() => document.removeEventListener('click', handleClickOutside))
-
-const userInitial   = computed(() => authStore.user?.name?.charAt(0).toUpperCase() ?? 'U')
+const userInitial = computed(() => authStore.user?.name?.charAt(0).toUpperCase() ?? 'U')
 const userRoleLabel = computed(() => {
   const map: Record<string, string> = { superadmin: 'Superadmin', admin: 'Administrator', pasien: 'Pasien' }
   return map[authStore.user?.role ?? ''] ?? '-'
@@ -485,110 +408,65 @@ const handleLogout = async () => {
   await authStore.logout()
 }
 
-// ── State ──────────────────────────────────────────────────────────────────
-const step         = ref(1)
+const step = ref(1)
 const keluhanTouched = ref(false)
-const loading      = ref(false)
-const loadingPdf   = ref(false)
-const submitted    = ref(false)
-const errorMsg     = ref('')
+const loading = ref(false)
+const loadingPdf = ref(false)
+const submitted = ref(false)
+const errorMsg = ref('')
+const scheduleError = ref(false)
 const nomorAntrian = ref('')
-const qrContainer  = ref<HTMLElement | null>(null)
-const today        = new Date().toISOString().split('T')[0]
+const tiket = ref<any>(null)
+const qrContainer = ref<HTMLElement | null>(null)
+const loadingPoli = ref(false)
+const loadingSesi = ref(false)
+const loadingProfil = ref(false)
+const profilError = ref('')
+const poliList = ref<any[]>([])
+const sesiList = ref<any[]>([])
+const profil = ref<any>(null)
+const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
-const loadingPoli   = ref(false)
-const loadingDokter = ref(false)
-const loadingSesi   = ref(false)
-const poliList   = ref<any[]>([])
-const dokterList = ref<any[]>([])
-const sesiList   = ref<any[]>([])
-
+const dateKey = (date: Date) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+const today = dateKey(new Date())
 const form = ref({
-  poli_id         : null as number | null,
-  dokter_id       : null as number | null,
-  sesi_id         : null as number | null,
-  tanggal_dipilih : '' as string,
-  jaminan         : '',
-  nama            : '',
-  nik             : '',
-  tgl_lahir       : '',
-  jk              : '',
-  telepon         : '',
-  no_bpjs         : '',
-  keluhan         : '',
+  poli_id: null as number | null,
+  sesi_id: null as number | null,
+  tanggal_dipilih: '',
+  jaminan: '',
+  keluhan: '',
 })
 
-// ── Spesialis statis ───────────────────────────────────────────────────────
-const SPESIALIS_STATIS = [
-  { key:'mata',         initial:'M',  nama_poli:'Poli Mata',            tag:'Oftalmologi',         keterangan:'Kesehatan mata & gangguan penglihatan',        iconStyle:'background:#dbeafe;color:#1d4ed8;border-color:#bfdbfe' },
-  { key:'tht',          initial:'T',  nama_poli:'Poli THT',             tag:'THT-KL',              keterangan:'Telinga, hidung & tenggorokan',                iconStyle:'background:#e0f2fe;color:#0369a1;border-color:#bae6fd' },
-  { key:'kulit',        initial:'K',  nama_poli:'Poli Kulit & Kelamin', tag:'Dermatologi',         keterangan:'Penyakit kulit, dermatitis & kelamin',         iconStyle:'background:#fce7f3;color:#be185d;border-color:#fbcfe8' },
-  { key:'jantung',      initial:'J',  nama_poli:'Poli Jantung',         tag:'Kardiologi',          keterangan:'Penyakit jantung & pembuluh darah',            iconStyle:'background:#fee2e2;color:#dc2626;border-color:#fca5a5' },
-  { key:'paru',         initial:'P',  nama_poli:'Poli Paru',            tag:'Pulmonologi',         keterangan:'Penyakit paru & saluran pernapasan',           iconStyle:'background:#dcfce7;color:#15803d;border-color:#bbf7d0' },
-  { key:'saraf',        initial:'N',  nama_poli:'Poli Saraf',           tag:'Neurologi',           keterangan:'Gangguan saraf, stroke & neurologi',           iconStyle:'background:#ede9fe;color:#6d28d9;border-color:#ddd6fe' },
-  { key:'bedah',        initial:'B',  nama_poli:'Poli Bedah',           tag:'Bedah Umum',          keterangan:'Konsultasi & tindakan bedah',                  iconStyle:'background:#ffedd5;color:#c2410c;border-color:#fed7aa' },
-  { key:'ortopedi',     initial:'O',  nama_poli:'Poli Ortopedi',        tag:'Ortopedi',            keterangan:'Tulang, sendi & muskuloskeletal',              iconStyle:'background:#f0fdf4;color:#166534;border-color:#bbf7d0' },
-  { key:'endokrin',     initial:'E',  nama_poli:'Poli Endokrin',        tag:'Endokrinologi',       keterangan:'Diabetes, tiroid & gangguan hormon',           iconStyle:'background:#fff7ed;color:#c2410c;border-color:#fed7aa' },
-  { key:'rehabilitasi', initial:'R',  nama_poli:'Poli Rehabilitasi',    tag:'Rehab Medik',         keterangan:'Fisioterapi & rehabilitasi medik',             iconStyle:'background:#f0fdfa;color:#0f766e;border-color:#99f6e4' },
-  { key:'jiwa',         initial:'Ps', nama_poli:'Poli Jiwa',            tag:'Psikiatri',           keterangan:'Kesehatan jiwa, psikiatri & konseling',        iconStyle:'background:#fef9c3;color:#854d0e;border-color:#fde68a' },
-  { key:'kandungan',    initial:'Kd', nama_poli:'Poli Kandungan',       tag:'Obstetri-Ginekologi', keterangan:'Kandungan, kehamilan & ginekologi',            iconStyle:'background:#fce7f3;color:#be185d;border-color:#fbcfe8' },
-]
-
-const spGetId = (sp: any): number | null =>
-  poliList.value.find((p: any) => (p.nama ?? '').toLowerCase().includes(sp.key))?.id ?? null
-
-const POLI_UMUM_STYLE: Record<string, { iconStyle: string; tag: string }> = {
-  'umum'      : { iconStyle: 'background:#dbeafe;color:#1d4ed8;border-color:#bfdbfe', tag: 'Umum' },
-  'gigi'      : { iconStyle: 'background:#fce7f3;color:#be185d;border-color:#fbcfe8', tag: 'Gigi & Mulut' },
-  'anak'      : { iconStyle: 'background:#dcfce7;color:#15803d;border-color:#bbf7d0', tag: 'Pediatri' },
-  'kia'       : { iconStyle: 'background:#fef9c3;color:#854d0e;border-color:#fde68a', tag: 'KIA' },
-  'kb'        : { iconStyle: 'background:#fce7f3;color:#be185d;border-color:#fbcfe8', tag: 'KB' },
-  'lansia'    : { iconStyle: 'background:#f0fdf4;color:#166534;border-color:#bbf7d0', tag: 'Geriatri' },
-  'gizi'      : { iconStyle: 'background:#fff7ed;color:#c2410c;border-color:#fed7aa', tag: 'Gizi' },
-  'ptm'       : { iconStyle: 'background:#ede9fe;color:#6d28d9;border-color:#ddd6fe', tag: 'PTM' },
-  'tb'        : { iconStyle: 'background:#fee2e2;color:#dc2626;border-color:#fca5a5', tag: 'TB' },
-  'imunisasi' : { iconStyle: 'background:#e0f2fe;color:#0369a1;border-color:#bae6fd', tag: 'Imunisasi' },
-  'mtbs'      : { iconStyle: 'background:#dcfce7;color:#15803d;border-color:#bbf7d0', tag: 'MTBS' },
-}
-
-function getPoliUmumStyle(nama: string) {
-  const n = nama.toLowerCase()
-  for (const [key, style] of Object.entries(POLI_UMUM_STYLE)) {
-    if (n.includes(key)) return style
+const selectedPoli = computed(() => poliList.value.find(poli => Number(poli.id) === form.value.poli_id))
+const selectedSesi = computed(() => sesiList.value.find(sesi => Number(sesi.id) === form.value.sesi_id))
+const selectedDateSessions = computed(() => sesiList.value.filter(sesi => sesi.tanggal === form.value.tanggal_dipilih))
+const profilLengkap = computed(() => {
+  const p = profil.value
+  return Boolean(p?.nama_lengkap?.trim() && p?.nik?.trim() && p?.tanggal_lahir && p?.jenis_kelamin && p?.no_telepon?.trim())
+})
+const tanggalPilihan = computed(() => Array.from({ length: 7 }, (_, index) => {
+  const date = new Date()
+  date.setDate(date.getDate() + index)
+  const key = dateKey(date)
+  return {
+    tanggal: key,
+    hari: dayNames[date.getDay()],
+    tgl: String(date.getDate()),
+    bulan_tahun: `${monthNames[date.getMonth()]} ${date.getFullYear()}`,
   }
-  return { iconStyle: 'background:#f3f4f6;color:#374151;border-color:#e5e7eb', tag: 'Umum' }
-}
-
-const KATA_SPESIALIS = SPESIALIS_STATIS.map(s => s.key)
-const poliUmum = computed(() =>
-  poliList.value.filter((p: any) => {
-    const kode = (p.kode ?? '').toUpperCase()
-    return !kode.startsWith('PLI-')
-  })
-)
-
-const pilihPoliSpesialis = (sp: any) => {
-  errorMsg.value = ''
-  const id = spGetId(sp)
-  form.value.dokter_id       = null
-  form.value.sesi_id         = null
-  form.value.tanggal_dipilih = ''
-  dokterList.value           = []
-  sesiList.value             = []
-  form.value.poli_id         = id ?? -1 * (SPESIALIS_STATIS.findIndex(s => s.key === sp.key) + 1)
-}
-
-// ── Computed ───────────────────────────────────────────────────────────────
-const selectedPoli = computed(() => {
-  if (!form.value.poli_id) return null
-  const fromDB = poliList.value.find((p: any) => p.id === form.value.poli_id)
-  if (fromDB) return fromDB
-  const idx = form.value.poli_id < 0 ? (-form.value.poli_id - 1) : -1
-  if (idx >= 0 && idx < SPESIALIS_STATIS.length) return { id: form.value.poli_id, nama: SPESIALIS_STATIS[idx].nama_poli }
-  return null
+}))
+const tanggalDipilihFmt = computed(() => {
+  if (!form.value.tanggal_dipilih) return '-'
+  const [year, month, day] = form.value.tanggal_dipilih.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  return `${dayNames[date.getDay()]}, ${day} ${monthNames[month - 1]} ${year}`
 })
-const selectedDokter = computed(() => dokterList.value.find(d => d.id === form.value.dokter_id))
-const selectedSesi   = computed(() => sesiList.value.find(s => s.id === form.value.sesi_id))
 
 const poliInitial = (nama: string) => {
   if (!nama) return '?'
@@ -596,227 +474,166 @@ const poliInitial = (nama: string) => {
   return parts.length > 1 ? parts[parts.length - 1].charAt(0).toUpperCase() : nama.charAt(0).toUpperCase()
 }
 
-const dayNames_   = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu']
-const monthNames_ = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']
-function getDayName(tanggal: string | Date) { const d = new Date(tanggal); return dayNames_[d.getDay()] }
-function formatTanggal(tanggal: string | Date) { const d = new Date(tanggal); return `${dayNames_[d.getDay()]}, ${d.getDate()} ${monthNames_[d.getMonth()]} ${d.getFullYear()}` }
-
-// ── 5 Hari ke Depan (mulai hari ini) ──────────────────────────────────────
-const limahariKedepan = computed(() => {
-  const result: { tanggal: string; hari: string; tgl: string; bulan_tahun: string }[] = []
-  let offset = 0
-  while (result.length < 5) {
-    const d = new Date()
-    d.setDate(d.getDate() + offset)
-    offset++
-    if (d.getDay() === 0) continue // skip Minggu
-    const yyyy = d.getFullYear()
-    const mm   = String(d.getMonth() + 1).padStart(2, '0')
-    const dd   = String(d.getDate()).padStart(2, '0')
-    result.push({
-      tanggal    : `${yyyy}-${mm}-${dd}`,
-      hari       : dayNames_[d.getDay()],
-      tgl        : String(d.getDate()),
-      bulan_tahun: monthNames_[d.getMonth()] + ' ' + d.getFullYear(),
-    })
-  }
-  return result
-})
-
-// Format tanggal yang dipilih untuk ditampilkan di konfirmasi & tiket
-const tanggalDipilihFmt = computed(() => {
-  if (!form.value.tanggal_dipilih) return '-'
-  return formatTanggal(form.value.tanggal_dipilih)
-})
-
-const pilihTanggal = (tanggal: string) => {
-  form.value.tanggal_dipilih = tanggal
-  form.value.sesi_id         = null
-}
-
-const sesiGrouped = computed(() => {
-  const groups: Record<string, any> = {}
-  for (const s of sesiList.value) {
-    const key = s.tanggal ?? 'hari-ini'
-    if (!groups[key]) {
-      groups[key] = { tanggal: s.tanggal, tanggal_fmt: s.tanggal_fmt ?? (s.tanggal ? formatTanggal(s.tanggal) : 'Hari Ini'), hari: s.hari ?? (s.tanggal ? getDayName(s.tanggal) : 'Hari Ini'), slots: [] }
-    }
-    groups[key].slots.push(s)
-  }
-  return Object.values(groups)
-})
-
 function extractArray(data: any): any[] {
-  if (Array.isArray(data)) return data
-  if (data?.data && Array.isArray(data.data)) return data.data
-  if (data?.dokter && Array.isArray(data.dokter)) return data.dokter
-  if (data?.items && Array.isArray(data.items)) return data.items
-  if (data?.list && Array.isArray(data.list)) return data.list
-  return []
+  return Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : []
 }
 
-// ── Load data ──────────────────────────────────────────────────────────────
 async function loadPoli() {
   loadingPoli.value = true
   try {
-    let hasil: any[] = []
-    try {
-      const res = await api.get('/pasien/pendaftaran/poli')
-      console.log('RAW response:', res.data)
-      hasil = extractArray(res.data)
-      console.log('hasil setelah extract:', hasil)
-    } catch { /* fallback */ }
-    if (hasil.length === 0) {
-      const res = await api.get('/poli')
-      console.log('fallback /poli:', res.data)
-      hasil = extractArray(res.data)
-    }
-    poliList.value = hasil
-    console.log('poliList final:', poliList.value)
-  } catch {
-    errorMsg.value = 'Gagal memuat daftar poli.'
+    const response = await api.get('/pasien/pendaftaran/poli')
+    poliList.value = extractArray(response.data)
+  } catch (error: any) {
+    errorMsg.value = error.response?.data?.message ?? 'Gagal memuat daftar poli. Silakan coba lagi.'
   } finally {
     loadingPoli.value = false
   }
 }
 
-const selectPoli = (poli: any) => {
-  form.value.poli_id         = poli.id
-  form.value.dokter_id       = null
-  form.value.sesi_id         = null
-  form.value.tanggal_dipilih = ''
-  dokterList.value           = []
-  sesiList.value             = []
-  errorMsg.value             = ''
-}
-
-const pilihPoli = async (poli: any) => {
-  form.value.poli_id         = poli.id
-  form.value.dokter_id       = null
-  form.value.sesi_id         = null
-  form.value.tanggal_dipilih = ''
-  dokterList.value           = []
-  sesiList.value             = []
-  errorMsg.value             = ''
-  loadingDokter.value        = true
+async function loadProfil() {
+  loadingProfil.value = true
+  profilError.value = ''
   try {
-    let hasil: any[] = []
-    try {
-      const res = await api.get(`/pasien/pendaftaran/dokter/${poli.id}`)
-      hasil = extractArray(res.data)
-    } catch { /* fallback */ }
-    if (hasil.length === 0) {
-      try {
-        const res = await api.get(`/dokter/${poli.id}`)
-        hasil = extractArray(res.data)
-      } catch { /* silent */ }
-    }
-    dokterList.value = hasil
-  } catch {
-    errorMsg.value = 'Gagal memuat daftar dokter.'
+    const response = await api.get('/pasien/profil')
+    profil.value = response.data?.data ?? null
+    if (!profil.value) profilError.value = 'Profil pasien tidak ditemukan.'
+  } catch (error: any) {
+    profilError.value = error.response?.data?.message ?? 'Gagal memuat profil pasien. Silakan coba lagi.'
   } finally {
-    loadingDokter.value = false
+    loadingProfil.value = false
   }
 }
 
- function normalizeSesi(raw: any[]): any[] {
-  return raw.map((s: any) => {
-    const kuota    = Number(s.kuota ?? 0)
-    const terpakai = Number(s.terpakai ?? 0)
-    const sisa     = Number(s.sisa ?? Math.max(0, kuota - terpakai))
+function normalizeSesi(raw: any[]): any[] {
+  return raw.map(sesi => {
+    const kuota = Number(sesi.kuota ?? 0)
+    const terpakai = Number(sesi.terpakai ?? 0)
+    const sisa = Number(sesi.sisa ?? Math.max(0, kuota - terpakai))
     return {
-      ...s,
-      kuota, terpakai, sisa,
-      is_full    : sisa <= 0,
-      jam_buka   : s.jam_buka   ?? s.jam_mulai   ?? '-',
-      jam_tutup  : s.jam_tutup  ?? s.jam_selesai ?? '-',
-      tanggal    : s.tanggal    ?? null,
-      tanggal_fmt: s.tanggal_fmt ?? (s.tanggal ? formatTanggal(s.tanggal) : null),
-      hari       : s.hari       ?? (s.tanggal   ? getDayName(s.tanggal)   : null),
+      ...sesi,
+      id: Number(sesi.id),
+      kuota,
+      terpakai,
+      sisa,
+      is_full: Boolean(sesi.is_full) || sisa <= 0,
     }
   })
 }
 
-const pilihDokter = async (dokter: any) => {
-  form.value.dokter_id       = dokter.id
-  form.value.sesi_id         = null
-  form.value.tanggal_dipilih = ''
-  sesiList.value             = []
-  errorMsg.value             = ''
-  loadingSesi.value          = true
+async function loadSesi() {
+  if (!form.value.poli_id) return
+  loadingSesi.value = true
+  scheduleError.value = false
+  errorMsg.value = ''
+  sesiList.value = []
   try {
-    let raw: any[] = []
-    try {
-      const res = await api.get('/pasien/pendaftaran/sesi', {
-        params: { dokter_id: dokter.id, poli_id: form.value.poli_id }
-      })
-      raw = extractArray(res.data)
-    } catch { /* fallback */ }
-    if (raw.length === 0) {
-      try {
-        const res = await api.get(`/jadwal/${dokter.id}`)
-        raw = extractArray(res.data)
-      } catch { /* silent */ }
-    }
-    sesiList.value = normalizeSesi(raw)
-  } catch {
-    errorMsg.value = 'Gagal memuat sesi antrian.'
+    const dates = tanggalPilihan.value
+    const response = await api.get('/pasien/pendaftaran/sesi', {
+      params: {
+        poli_id: form.value.poli_id,
+        tanggal_mulai: dates[0].tanggal,
+        tanggal_selesai: dates[dates.length - 1].tanggal,
+      },
+    })
+    if (!Array.isArray(response.data?.data)) throw new Error('Invalid schedule response')
+    sesiList.value = normalizeSesi(response.data.data)
+  } catch (error: any) {
+    scheduleError.value = true
+    errorMsg.value = error.response?.data?.message ?? 'Gagal memuat jadwal. Periksa koneksi lalu coba lagi.'
   } finally {
     loadingSesi.value = false
   }
 }
 
-const pilihSesi = (s: any) => { if (s.is_full) return; form.value.sesi_id = s.id }
+const selectPoli = (poli: any) => {
+  form.value.poli_id = Number(poli.id)
+  form.value.sesi_id = null
+  form.value.tanggal_dipilih = ''
+  sesiList.value = []
+  errorMsg.value = ''
+}
+
+const pilihTanggal = (tanggal: string) => {
+  form.value.tanggal_dipilih = tanggal
+  form.value.sesi_id = null
+}
+
+const pilihSesi = (sesi: any) => {
+  if (sesi.is_full) return
+  form.value.sesi_id = sesi.id
+}
 
 const resetStep1 = () => {
-  step.value                 = 1
-  form.value.poli_id         = null
-  form.value.dokter_id       = null
-  form.value.sesi_id         = null
+  step.value = 1
+  form.value.poli_id = null
+  form.value.sesi_id = null
   form.value.tanggal_dipilih = ''
-  dokterList.value           = []
-  sesiList.value             = []
-  errorMsg.value             = ''
+  sesiList.value = []
+  errorMsg.value = ''
 }
 
 const nextToStep2 = async () => {
   if (!authStore.isLoggedIn) { sessionStorage.setItem('redirect_after_login', window.location.pathname); router.push('/login'); return }
   if (authStore.user?.role !== 'pasien') { errorMsg.value = 'Hanya pasien yang dapat mendaftar antrian.'; return }
-  if (form.value.poli_id && form.value.poli_id > 0) {
-    await pilihPoli({ id: form.value.poli_id, nama: selectedPoli.value?.nama ?? '' })
-  }
+  if (!selectedPoli.value) { errorMsg.value = 'Pilih poli yang tersedia terlebih dahulu.'; return }
+  if (!profil.value && !loadingProfil.value) await loadProfil()
   step.value = 2
+  form.value.tanggal_dipilih = today
+  await loadSesi()
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 const nextToStep3 = () => {
   if (!authStore.isLoggedIn) { sessionStorage.setItem('redirect_after_login', window.location.pathname); router.push('/login'); return }
   if (authStore.user?.role !== 'pasien') { errorMsg.value = 'Hanya pasien yang dapat mendaftar antrian.'; return }
+  if (!selectedSesi.value || selectedSesi.value.is_full) { errorMsg.value = 'Pilih sesi yang masih tersedia.'; return }
+  if (loadingProfil.value) { errorMsg.value = 'Profil pasien masih dimuat. Silakan tunggu.'; return }
+  if (profilError.value) { errorMsg.value = profilError.value; return }
+  if (!profilLengkap.value) { errorMsg.value = 'Lengkapi profil pasien terlebih dahulu sebelum melanjutkan.'; return }
+  errorMsg.value = ''
   step.value = 3
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 const submit = async () => {
   if (!authStore.isLoggedIn) { sessionStorage.setItem('redirect_after_login', window.location.pathname); router.push('/login'); return }
-  errorMsg.value = ''; loading.value = true
+  errorMsg.value = ''
+  loading.value = true
   try {
-    const payload: any = {
-      poli_id         : form.value.poli_id,
-      dokter_id       : form.value.dokter_id,
-      tanggal         : form.value.tanggal_dipilih,
-      jaminan         : form.value.jaminan,
-      keluhan         : form.value.keluhan,
-    }
-    if (form.value.jaminan === 'BPJS' && form.value.no_bpjs) payload.no_bpjs = form.value.no_bpjs
-    const res     = await api.post('/pasien/pendaftaran/daftar', payload)
-    const antrian = res.data?.antrian ?? res.data?.data
-    nomorAntrian.value = antrian?.nomor_display ?? (antrian?.kode_antrian + '-' + String(antrian?.nomor_antrian).padStart(3, '0'))
+    const response = await api.post('/pasien/pendaftaran/daftar', {
+      poli_id: form.value.poli_id,
+      sesi_id: form.value.sesi_id,
+      tanggal: form.value.tanggal_dipilih,
+      jaminan: form.value.jaminan,
+      keluhan: form.value.keluhan,
+    })
+    tiket.value = response.data?.antrian ?? response.data?.data
+    nomorAntrian.value = tiket.value?.nomor_display ?? (
+      tiket.value?.kode_antrian + '-' + String(tiket.value?.nomor_antrian).padStart(3, '0')
+    )
     submitted.value = true
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  } catch (e: any) {
-    errorMsg.value = e.response?.data?.message ?? 'Gagal mendaftar antrian. Coba lagi.'
+  } catch (error: any) {
+    errorMsg.value = error.response?.data?.message ?? 'Gagal mendaftar antrian. Coba lagi.'
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  } finally { loading.value = false }
+  } finally {
+    loading.value = false
+  }
 }
+
+onMounted(async () => {
+  document.addEventListener('click', handleClickOutside)
+  if (authStore.token && !authStore.user) {
+    try {
+      await authStore.fetchUser()
+    } catch {
+      errorMsg.value = 'Gagal memuat akun. Silakan masuk kembali.'
+    }
+  }
+  await loadPoli()
+  if (authStore.isLoggedIn && authStore.user?.role === 'pasien') await loadProfil()
+})
+onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
 // ── QR Code ────────────────────────────────────────────────────────────────
 const loadQRLib = (): Promise<any> => {
@@ -906,9 +723,10 @@ const downloadTiket = async () => {
     doc.setFont('helvetica','bold'); doc.setFontSize(6.5); doc.setTextColor(100,116,139)
     doc.text('INFO KUNJUNGAN', 9, y+2.5); y += 8
     const kunjunganRows: [string,string][] = [
-      ['Poliklinik', selectedPoli.value?.nama_poli ?? selectedPoli.value?.nama ?? '-'],
-      ['Dokter', selectedDokter.value?.nama_dokter ?? selectedDokter.value?.nama ?? '-'],
+      ['Poliklinik', selectedPoli.value?.nama ?? '-'],
+      ['Dokter', tiket.value?.dokter ?? selectedSesi.value?.dokter ?? '-'],
       ['Tanggal', tanggalDipilihFmt.value],
+      ['Jam', `${tiket.value?.jam_buka ?? selectedSesi.value?.jam_buka ?? '-'}–${tiket.value?.jam_tutup ?? selectedSesi.value?.jam_tutup ?? '-'}`],
       ['Jaminan', form.value.jaminan],
     ]
     doc.setFontSize(7)
@@ -926,11 +744,9 @@ const downloadTiket = async () => {
     doc.setFont('helvetica','bold'); doc.setFontSize(6.5); doc.setTextColor(100,116,139)
     doc.text('DATA PASIEN', 9, y+2.5); y += 8
     const pasienRows: [string,string][] = [
-      ['Nama', form.value.nama],
-      ['NIK', form.value.nik],
-      ['Telepon', form.value.telepon],
+      ['Nama', profil.value?.nama_lengkap ?? '-'],
     ]
-    if (form.value.no_bpjs) pasienRows.push(['No. BPJS', form.value.no_bpjs])
+    if (form.value.jaminan === 'BPJS' && profil.value?.no_bpjs) pasienRows.push(['No. BPJS', profil.value.no_bpjs])
     if (form.value.keluhan) pasienRows.push(['Keluhan', form.value.keluhan])
     doc.setFontSize(7)
     for (const [label, value] of pasienRows) {
@@ -1003,8 +819,12 @@ const downloadTiket = async () => {
 .step-content { animation: fadeIn .2s ease; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .step-title { font-size: 22px; font-weight: 900; color: #0f172a; margin-bottom: 20px; letter-spacing: -0.02em; }
-.loading-center { display: flex; justify-content: center; padding: 48px 0; }
+.loading-center { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 48px 0; }
 .empty-inline { text-align: center; padding: 20px; color: #4b5563; font-size: 14px; font-weight: 500; }
+.profile-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 14px; margin: -8px 0 20px; border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; color: #1e3a8a; font-size: 13px; font-weight: 600; }
+.profile-notice-error { border-color: #fde68a; background: #fefce8; color: #713f12; }
+.profile-notice a, .profile-notice button { color: inherit; font: inherit; font-weight: 800; text-decoration: underline; background: none; border: 0; cursor: pointer; }
+.profile-notice button { padding: 0; }
 
 /* STEP HEADER */
 .step-header { margin-bottom: 24px; }
@@ -1053,6 +873,23 @@ textarea.form-input { resize: vertical; }
 textarea.form-input.is-invalid { border-color: #b91c1c; }
 textarea.form-input.is-invalid:focus { box-shadow: 0 0 0 3px rgba(185, 28, 28, .12); }
 .form-card { background: #fff; border-radius: 12px; padding: 26px; border: 1.5px solid #e5e7eb; margin-bottom: 24px; }
+.kunjungan-ringkas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid #e5e7eb; }
+.kunjungan-ringkas div { display: flex; flex-direction: column; gap: 4px; }
+.kunjungan-ringkas span { color: #6b7280; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; }
+.kunjungan-ringkas strong { color: #0f172a; font-size: 14px; }
+.profil-bpjs, .profil-warning { display: block; margin: -4px 0 18px; color: #4b5563; font-size: 12px; font-weight: 600; }
+.profil-warning { color: #92400e; }
+.sesi-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sesi-card { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 14px; border: 1.5px solid #e5e7eb; border-radius: 10px; background: #fff; color: #0f172a; text-align: left; font: inherit; cursor: pointer; transition: all .18s; }
+.sesi-card:hover:not(:disabled) { border-color: #4b5563; background: #f9fafb; }
+.sesi-card.selected { border-color: #0f172a; border-width: 2px; background: #f9fafb; }
+.sesi-card:disabled { cursor: not-allowed; opacity: .7; background: #f9fafb; }
+.sesi-jam { font-size: 16px; font-weight: 900; }
+.sesi-dokter, .sesi-kuota { color: #4b5563; font-size: 12px; font-weight: 600; }
+.sesi-kuota { color: #166534; }
+.sesi-kuota.kuota-penuh { color: #b91c1c; }
+.btn-retry { display: block; margin: 10px auto 0; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 7px; color: #374151; background: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.btn-retry:hover { background: #f9fafb; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .radio-group { display: flex; gap: 8px; }
 .radio-card { flex: 1; text-align: center; padding: 10px 12px; border: 1.5px solid #e5e7eb; border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 700; color: #4b5563; transition: all .15s; background: #fff; }
@@ -1072,7 +909,7 @@ textarea.form-input.is-invalid:focus { box-shadow: 0 0 0 3px rgba(185, 28, 28, .
 
 /* JAMINAN */
 .jaminan-list { display: flex; gap: 10px; }
-.jaminan-card { flex: 1; display: flex; align-items: center; gap: 11px; background: #fff; border: 1.5px solid #e5e7eb; border-radius: 10px; padding: 13px 15px; cursor: pointer; transition: all .18s; }
+.jaminan-card { flex: 1; display: flex; align-items: center; gap: 11px; background: #fff; border: 1.5px solid #e5e7eb; border-radius: 10px; padding: 13px 15px; cursor: pointer; transition: all .18s; font: inherit; text-align: left; }
 .jaminan-card:hover { border-color: #4b5563; }
 .jaminan-card.selected { border-color: #0f172a; border-width: 2px; background: #f9fafb; }
 .jaminan-icon-wrap { width: 34px; height: 34px; border-radius: 8px; background: #f3f4f6; color: #374151; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all .18s; border: 1.5px solid #e5e7eb; }
@@ -1082,7 +919,7 @@ textarea.form-input.is-invalid:focus { box-shadow: 0 0 0 3px rgba(185, 28, 28, .
 
 /* TANGGAL PICKER */
 .tanggal-grid { display: flex; flex-wrap: wrap; gap: 10px; }
-.tanggal-card { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 90px; padding: 14px 16px; background: #fff; border: 1.5px solid #e5e7eb; border-radius: 12px; cursor: pointer; transition: all .18s; text-align: center; }
+.tanggal-card { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 90px; padding: 14px 16px; background: #fff; border: 1.5px solid #e5e7eb; border-radius: 12px; cursor: pointer; transition: all .18s; text-align: center; font: inherit; }
 .tanggal-card:hover { border-color: #4b5563; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,.06); }
 .tanggal-card.selected { border-color: #0f172a; border-width: 2px; background: #0f172a; }
 .tanggal-hari { font-size: 10px; font-weight: 800; color: #6b7280; text-transform: uppercase; letter-spacing: .8px; margin-bottom: 4px; }
@@ -1164,6 +1001,7 @@ textarea.form-input.is-invalid:focus { box-shadow: 0 0 0 3px rgba(185, 28, 28, .
 }
 @media (max-width: 540px) {
   .poli-grid { grid-template-columns: 1fr; }
+  .sesi-list, .kunjungan-ringkas { grid-template-columns: 1fr; }
   .form-row { grid-template-columns: 1fr; }
   .konfirmasi-grid { grid-template-columns: 1fr; }
   .konfirmasi-item.full { grid-column: span 1; }

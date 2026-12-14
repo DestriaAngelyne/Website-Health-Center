@@ -24,7 +24,7 @@ class AntrianStatusController extends Controller
         }
 
         // Cari antrian berdasarkan nomor_display atau gabungan kode+nomor
-        $antrian = Antrian::with(['sesiAntrian.dokter', 'sesiAntrian.poli'])
+        $antrian = Antrian::with(['dokter', 'poli', 'sesiAntrian'])
             ->whereDate('tanggal', today())
             ->where(function ($q) use ($nomor) {
                 // Format: F-001 → kode_antrian=F, nomor_antrian=1
@@ -44,8 +44,8 @@ class AntrianStatusController extends Controller
         }
 
         $sesi   = $antrian->sesiAntrian;
-        $dokter = $sesi?->dokter;
-        $poli   = $sesi?->poli;
+        $dokter = $antrian->dokter;
+        $poli   = $antrian->poli;
 
         // Hitung posisi dalam antrian (berapa yang masih menunggu di depan)
         $posisi = null;
