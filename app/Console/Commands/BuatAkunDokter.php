@@ -11,18 +11,19 @@ use Illuminate\Support\Str;
 
 class BuatAkunDokter extends Command
 {
-    protected $signature = 'dokter:buat-akun {--password=dokter123 : Password awal untuk semua akun} {--domain=puskesmas.com : Domain email} {--dry-run : Hanya tampilkan rencana tanpa menyimpan}';
+    protected $signature = 'dokter:buat-akun {--domain=puskesmas.com : Domain email} {--dry-run : Hanya tampilkan rencana tanpa menyimpan} {--show-passwords : Tampilkan kredensial sementara pada output sensitif}';
 
     protected $description = 'Buat akun login (role dokter) untuk dokter yang belum punya akun';
 
     public function handle(): int
     {
-        $password = (string) $this->option('password');
-        $domain   = ltrim((string) $this->option('domain'), '@');
-        $dryRun   = (bool) $this->option('dry-run');
+        $domain = ltrim((string) $this->option('domain'), '@');
+        $dryRun = (bool) $this->option('dry-run');
+        $showPasswords = (bool) $this->option('show-passwords');
 
-        if (strlen($password) < 8) {
-            $this->error('Password minimal 8 karakter.');
+        if (! $dryRun && ! $showPasswords) {
+            $this->error('Pembuatan akun dibatalkan. Gunakan --show-passwords hanya saat menjalankan langsung di terminal privat.');
+
             return self::FAILURE;
         }
 
@@ -35,6 +36,7 @@ class BuatAkunDokter extends Command
 
         $dipakai = [];
         $baris   = [];
+        $passwordTerpakai = [];
 
         foreach ($dokterList as $dokter) {
             $dasar    = $this->usernameDasar($dokter->nama);
@@ -48,6 +50,11 @@ class BuatAkunDokter extends Command
             $email     = $username . '@' . $domain;
 
             if (! $dryRun) {
+                do {
+                    $password = Str::random(32);
+                } while (in_array($password, $passwordTerpakai, true));
+                $passwordTerpakai[] = $password;
+
                 DB::transaction(function () use ($dokter, $username, $email, $password) {
                     $user = User::create([
                         'name'      => $dokter->nama,
@@ -58,17 +65,29 @@ class BuatAkunDokter extends Command
                         'no_hp'     => $dokter->no_hp,
                         'is_active' => $dokter->is_active,
                     ]);
-                    // Password awal sama untuk semua akun, jadi wajib diganti saat login pertama.
                     $user->forceFill(['must_change_password' => true])->save();
                     $dokter->update(['user_id' => $user->id]);
                 });
             }
 
-            $baris[] = [$dokter->id, $dokter->nama, $dokter->poli?->nama, $username, $email];
+            $barisDokter = [$dokter->id, $dokter->nama, $dokter->poli?->nama, $username, $email];
+            if (! $dryRun) {
+                $barisDokter[] = $password;
+            }
+            $baris[] = $barisDokter;
         }
 
-        $this->table(['ID', 'Dokter', 'Poli', 'Username', 'Email'], $baris);
-        $this->info(($dryRun ? '[DRY RUN] Akan dibuat: ' : 'Akun dibuat: ') . count($baris) . ' | Password awal: ' . $password);
+        $header = ['ID', 'Dokter', 'Poli', 'Username', 'Email'];
+        if (! $dryRun) {
+            $header[] = 'Password sementara';
+        }
+        $this->table($header, $baris);
+
+        if ($dryRun) {
+            $this->info('[DRY RUN] Akan dibuat: ' . count($baris) . ' | Tidak ada password dibuat.');
+        } else {
+            $this->warn('Akun dibuat: ' . count($baris) . ' | Output memuat password sensitif; serahkan secara privat dan jangan simpan atau arahkan output ke log/file.');
+        }
 
         return self::SUCCESS;
     }

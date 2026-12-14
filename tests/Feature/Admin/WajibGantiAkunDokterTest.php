@@ -6,6 +6,7 @@ use App\Models\Dokter;
 use App\Models\Poli;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
@@ -110,14 +111,56 @@ class WajibGantiAkunDokterTest extends TestCase
     {
         $poli = $this->buatPoli();
         $lama = $this->buatDokterLama($poli, 'a');
+        $hashPasswordLama = $lama->user->password;
         $tanpaAkun = Dokter::forceCreate([
             'user_id' => null, 'poli_id' => $poli->id, 'nip' => 'NIP-c', 'nama' => 'dr. Tanpa Akun',
             'spesialis' => 'Umum', 'str_number' => 'STR-c', 'no_hp' => '081200000001', 'is_active' => true,
         ]);
+        $tanpaAkunLain = Dokter::forceCreate([
+            'user_id' => null, 'poli_id' => $poli->id, 'nip' => 'NIP-d', 'nama' => 'dr. Tanpa Akun Lain',
+            'spesialis' => 'Umum', 'str_number' => 'STR-d', 'no_hp' => '081200000002', 'is_active' => true,
+        ]);
 
-        $this->artisan('dokter:buat-akun', ['--password' => self::PASSWORD_PETUGAS])->assertSuccessful();
+        $statusTanpaPersetujuan = Artisan::call('dokter:buat-akun');
+        $tanpaPersetujuan = Artisan::output();
+        $this->assertNotSame(0, $statusTanpaPersetujuan);
+        $this->assertStringNotContainsString('Password sementara', $tanpaPersetujuan);
+        $this->assertNull($tanpaAkun->fresh()->user_id);
+        $this->assertNull($tanpaAkunLain->fresh()->user_id);
 
-        $this->assertTrue((bool) $tanpaAkun->fresh()->user->must_change_password);
+        Artisan::call('dokter:buat-akun', ['--dry-run' => true]);
+        $dryRun = Artisan::output();
+        $this->assertStringNotContainsString('Password sementara', $dryRun);
+        $this->assertNull($tanpaAkun->fresh()->user_id);
+        $this->assertNull($tanpaAkunLain->fresh()->user_id);
+
+        Artisan::call('dokter:buat-akun', ['--show-passwords' => true]);
+        $output = Artisan::output();
+
+        $akunBaru = $tanpaAkun->fresh()->user;
+        $akunBaruLain = $tanpaAkunLain->fresh()->user;
+        $password = $this->passwordDariOutput($output, $akunBaru->email);
+        $passwordLain = $this->passwordDariOutput($output, $akunBaruLain->email);
+
+        $this->assertTrue((bool) $akunBaru->must_change_password);
+        $this->assertTrue((bool) $akunBaruLain->must_change_password);
+        $this->assertNotSame($password, $passwordLain);
+        $this->assertTrue(Hash::check($password, $akunBaru->password));
+        $this->assertTrue(Hash::check($passwordLain, $akunBaruLain->password));
+        $this->assertSame($hashPasswordLama, $lama->user->fresh()->password);
         $this->assertFalse((bool) $lama->user->fresh()->must_change_password);
+    }
+
+    private function passwordDariOutput(string $output, string $email): string
+    {
+        foreach (explode("\n", $output) as $line) {
+            if (str_contains($line, $email)) {
+                $kolom = array_values(array_filter(array_map('trim', explode('|', $line))));
+
+                return (string) end($kolom);
+            }
+        }
+
+        $this->fail("Password sementara untuk {$email} tidak ditemukan pada output.");
     }
 }
