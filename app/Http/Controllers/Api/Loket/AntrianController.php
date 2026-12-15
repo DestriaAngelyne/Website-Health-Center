@@ -9,6 +9,7 @@ use App\Models\JadwalDokter;
 use App\Models\Pasien;
 use App\Models\Poli;
 use App\Models\SesiAntrian;
+use App\Services\SesiSlotService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +17,10 @@ use Illuminate\Support\Facades\DB;
 
 class AntrianController extends Controller
 {
+    public function __construct(private readonly SesiSlotService $slots)
+    {
+    }
+
     // GET /api/loket/dashboard
     public function dashboard()
     {
@@ -85,63 +90,160 @@ class AntrianController extends Controller
             'kuota'     => 'required|integer|min:1',
         ]);
 
-        // Cek sudah ada sesi hari ini
-        $exists = SesiAntrian::where('dokter_id', $request->dokter_id)
-            ->whereDate('tanggal', today())
-            ->where('status', '!=', 'ditutup')
-            ->exists();
+        return DB::transaction(function () use ($request) {
+            $poli = Poli::whereKey($request->poli_id)->lockForUpdate()->first();
+            if (!$poli || !$poli->is_active) {
+                return response()->json(['message' => 'Poli tidak ditemukan atau sudah nonaktif.'], 422);
+            }
 
-        if ($exists) {
-            return response()->json(['message' => 'Sesi untuk dokter ini hari ini sudah dibuka.'], 422);
-        }
+            $dokter = Dokter::whereKey($request->dokter_id)
+                ->where('poli_id', $poli->id)
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->first();
+            if (!$dokter) {
+                return response()->json(['message' => 'Dokter aktif tidak sesuai dengan poli yang dipilih.'], 422);
+            }
 
-        $sesi = SesiAntrian::create([
-            'poli_id'       => $request->poli_id,
-            'dokter_id'     => $request->dokter_id,
-            'tanggal'       => today(),
-            'jam_buka'      => $request->jam_buka,
-            'jam_tutup'     => $request->jam_tutup,
-            'kuota'         => $request->kuota,
-            'nomor_terakhir'=> 0,
-            'status'        => 'aktif',
-            'dibuka_oleh'   => Auth::id(),
-        ]);
+            $sesiSlot = $this->cariSesiSlot($poli->id, $dokter->id, today()->toDateString(), $request->jam_buka, $request->jam_tutup);
 
-        return response()->json(['message' => 'Sesi antrian berhasil dibuka.', 'data' => $sesi], 201);
+            if ($sesiSlot) {
+                $pesan = $sesiSlot->status === 'ditutup'
+                    ? "Sesi {$request->jam_buka}–{$request->jam_tutup} untuk dokter ini sudah ditutup dan tidak dapat dibuka kembali."
+                    : "Sesi {$request->jam_buka}–{$request->jam_tutup} untuk dokter ini sudah pernah dibuka.";
+
+                return response()->json(['message' => $pesan], 422);
+            }
+
+            // Sesi harus mengikuti jadwal dokter yang aktif, sama seperti sesi yang
+            // dibuka otomatis. Tanpa ini sesi tidak akan bisa dipakai pasien.
+            $jadwal = JadwalDokter::where('dokter_id', $dokter->id)
+                ->where('poli_id', $poli->id)
+                ->where('hari', $this->hariIni())
+                ->where('is_active', true)
+                ->where('kuota', '>', 0)
+                ->get()
+                ->first(fn (JadwalDokter $j) => SesiSlotService::waktu($j->jam_mulai) === SesiSlotService::waktu($request->jam_buka)
+                    && SesiSlotService::waktu($j->jam_selesai) === SesiSlotService::waktu($request->jam_tutup));
+
+            if (!$jadwal) {
+                return response()->json([
+                    'message' => 'Dokter ini tidak memiliki jadwal aktif pada jam tersebut.',
+                ], 422);
+            }
+
+            $sesi = SesiAntrian::create([
+                'poli_id'        => $poli->id,
+                'dokter_id'      => $dokter->id,
+                'tanggal'        => today(),
+                'jam_buka'       => $request->jam_buka . ':00',
+                'jam_tutup'      => $request->jam_tutup . ':00',
+                'kuota'          => $request->kuota,
+                'nomor_terakhir' => 0,
+                'status'         => 'aktif',
+                'dibuka_oleh'    => Auth::id(),
+            ]);
+
+            return response()->json(['message' => 'Sesi antrian berhasil dibuka.', 'data' => $sesi], 201);
+        });
     }
 
     // POST /api/loket/sesi/buka-semua - buka semua sesi dari jadwal hari ini
     public function bukaSesiOtomatis()
     {
-        $hariIni  = Carbon::today()->locale('id')->isoFormat('dddd');
-        $jadwals  = JadwalDokter::where('hari', $hariIni)
+        $tanggal = Carbon::today();
+        $hariIni = strtolower($tanggal->copy()->locale('id')->isoFormat('dddd'));
+        $jadwals = JadwalDokter::where('hari', $hariIni)
             ->where('is_active', true)
-            ->with(['dokter.poli'])
+            ->where('kuota', '>', 0)
+            ->whereHas('poli', fn ($query) => $query->where('is_active', true))
+            ->whereHas('dokter', fn ($query) => $query
+                ->where('is_active', true)
+                ->whereColumn('dokter.poli_id', 'jadwal_dokter.poli_id'))
+            ->with(['dokter', 'poli'])
+            ->orderBy('poli_id')
+            ->orderBy('jam_mulai')
+            ->orderBy('dokter_id')
+            ->orderBy('id')
             ->get();
 
         $dibuka = 0;
         foreach ($jadwals as $jadwal) {
-            $exists = SesiAntrian::where('dokter_id', $jadwal->dokter_id)
-                ->whereDate('tanggal', today())
-                ->exists();
+            $dibuka += DB::transaction(function () use ($jadwal, $tanggal, $hariIni) {
+                $poli = Poli::whereKey($jadwal->poli_id)->lockForUpdate()->first();
+                if (!$poli || !$poli->is_active) {
+                    return 0;
+                }
 
-            if (!$exists && $jadwal->dokter && $jadwal->dokter->poli) {
+                $jadwalAktif = JadwalDokter::whereKey($jadwal->id)
+                    ->where('poli_id', $poli->id)
+                    ->where('hari', $hariIni)
+                    ->where('is_active', true)
+                    ->where('kuota', '>', 0)
+                    ->lockForUpdate()
+                    ->first();
+                $dokter = Dokter::whereKey($jadwal->dokter_id)
+                    ->where('poli_id', $poli->id)
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->first();
+                if (!$jadwalAktif || !$dokter) {
+                    return 0;
+                }
+
+                // Satu sesi per dokter per slot jam. Dokter lain pada poli dan slot yang
+                // sama tetap mendapat sesinya sendiri, begitu pula sesi yang sudah
+                // ditutup tidak dibuka kembali.
+                $ada = $this->cariSesiSlot(
+                    $poli->id,
+                    $dokter->id,
+                    $tanggal->toDateString(),
+                    SesiSlotService::waktu($jadwalAktif->jam_mulai),
+                    SesiSlotService::waktu($jadwalAktif->jam_selesai),
+                );
+                if ($ada) {
+                    return 0;
+                }
+
                 SesiAntrian::create([
-                    'poli_id'        => $jadwal->dokter->poli_id,
-                    'dokter_id'      => $jadwal->dokter_id,
-                    'tanggal'        => today(),
-                    'jam_buka'       => $jadwal->jam_mulai,
-                    'jam_tutup'      => $jadwal->jam_selesai,
-                    'kuota'          => $jadwal->kuota,
+                    'poli_id'        => $poli->id,
+                    'dokter_id'      => $dokter->id,
+                    'tanggal'        => $tanggal->toDateString(),
+                    'jam_buka'       => $jadwalAktif->jam_mulai,
+                    'jam_tutup'      => $jadwalAktif->jam_selesai,
+                    'kuota'          => $jadwalAktif->kuota,
                     'nomor_terakhir' => 0,
                     'status'         => 'aktif',
                     'dibuka_oleh'    => Auth::id(),
                 ]);
-                $dibuka++;
-            }
+
+                return 1;
+            });
         }
 
         return response()->json(['message' => "$dibuka sesi berhasil dibuka otomatis."]);
+    }
+
+    /**
+     * Cari sesi yang sudah ada untuk satu dokter pada poli, tanggal, dan slot jam tertentu.
+     */
+    private function cariSesiSlot(int $poliId, int $dokterId, string $tanggal, ?string $jamBuka, ?string $jamTutup): ?SesiAntrian
+    {
+        return SesiAntrian::where('poli_id', $poliId)
+            ->where('dokter_id', $dokterId)
+            ->whereDate('tanggal', $tanggal)
+            ->orderBy('id')
+            ->get()
+            ->first(function (SesiAntrian $sesi) use ($jamBuka, $jamTutup) {
+                return SesiSlotService::waktu($sesi->jam_buka) === $jamBuka
+                    && SesiSlotService::waktu($sesi->jam_tutup) === $jamTutup;
+            });
+    }
+
+    /** Nama hari bahasa Indonesia (senin..minggu) untuk hari ini. */
+    private function hariIni(): string
+    {
+        return strtolower(Carbon::today()->locale('id')->isoFormat('dddd'));
     }
 
     // PATCH /api/loket/sesi/{id}/tutup
@@ -233,20 +335,30 @@ class AntrianController extends Controller
         ]);
 
         return DB::transaction(function () use ($request) {
-            $sesi   = SesiAntrian::with(['poli', 'dokter'])->lockForUpdate()->findOrFail($request->sesi_id);
+            $sesi   = SesiAntrian::with(['poli', 'dokter'])->findOrFail($request->sesi_id);
             $pasien = Pasien::findOrFail($request->pasien_id);
+
+            // Urutan penguncian: poli → sesi, sama dengan jalur pendaftaran pasien,
+            // sehingga tidak ada deadlock antara kedua jalur.
+            Poli::whereKey($sesi->poli_id)->lockForUpdate()->first();
+
+            $sesi = SesiAntrian::with(['poli', 'dokter'])->lockForUpdate()->findOrFail($request->sesi_id);
 
             if (!in_array($sesi->status, ['aktif', 'buka'])) {
                 return response()->json(['message' => 'Sesi antrian sudah ditutup.'], 422);
             }
 
-            $sudahDaftar = Antrian::where('pasien_id', $pasien->id)
-                ->where('sesi_antrian_id', $sesi->id)
-                ->whereNotIn('status', ['batal'])
-                ->exists();
+            // Sesi lain pada slot yang sama ikut diperiksa agar pasien tidak punya
+            // dua antrean pada jam yang sama di poli yang sama.
+            $sesiSlot = $this->slots->sesiSlot(
+                $sesi->poli_id,
+                $sesi->tanggal->toDateString(),
+                SesiSlotService::waktu($sesi->jam_buka),
+                SesiSlotService::waktu($sesi->jam_tutup),
+            );
 
-            if ($sudahDaftar) {
-                return response()->json(['message' => 'Pasien sudah terdaftar di sesi ini.'], 422);
+            if ($this->slots->sudahTerdaftar($pasien->id, $sesiSlot)) {
+                return response()->json(['message' => 'Pasien sudah terdaftar pada sesi jam ini.'], 422);
             }
 
             $terpakai = $sesi->antrian()->whereNotIn('status', ['batal'])->count();
@@ -254,9 +366,10 @@ class AntrianController extends Controller
                 return response()->json(['message' => 'Kuota antrian sudah penuh.'], 422);
             }
 
-            $nomorUrut   = $sesi->nomor_terakhir + 1;
+            $nomorUrut   = $this->slots->nomorBerikut($sesi);
             $kodeAntrian = strtoupper($sesi->poli->singkatan ?? $sesi->poli->kode ?? 'A');
-            $sesi->increment('nomor_terakhir');
+            $sesi->nomor_terakhir = $nomorUrut;
+            $sesi->save();
 
             $antrian = Antrian::create([
                 'sesi_antrian_id' => $sesi->id,
@@ -343,6 +456,11 @@ class AntrianController extends Controller
         ]);
 
         return DB::transaction(function () use ($request) {
+            $sesi = SesiAntrian::with(['poli', 'dokter'])->findOrFail($request->sesi_id);
+
+            // Urutan penguncian: poli → sesi, sama dengan jalur pendaftaran pasien.
+            Poli::whereKey($sesi->poli_id)->lockForUpdate()->first();
+
             $sesi = SesiAntrian::with(['poli', 'dokter'])->lockForUpdate()->findOrFail($request->sesi_id);
 
             if (!in_array($sesi->status, ['aktif', 'buka'])) {
@@ -382,9 +500,10 @@ class AntrianController extends Controller
             ]);
 
             // Daftarkan ke antrian
-            $nomorUrut   = $sesi->nomor_terakhir + 1;
+            $nomorUrut   = $this->slots->nomorBerikut($sesi);
             $kodeAntrian = strtoupper($sesi->poli->singkatan ?? $sesi->poli->kode ?? 'A');
-            $sesi->increment('nomor_terakhir');
+            $sesi->nomor_terakhir = $nomorUrut;
+            $sesi->save();
 
             $antrian = Antrian::create([
                 'sesi_antrian_id' => $sesi->id,

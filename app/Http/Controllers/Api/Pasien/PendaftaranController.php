@@ -9,6 +9,7 @@ use App\Models\JadwalDokter;
 use App\Models\SesiAntrian;
 use App\Models\Antrian;
 use App\Models\Pasien;
+use App\Services\SesiSlotService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,10 @@ use Carbon\Carbon;
 
 class PendaftaranController extends Controller
 {
+    public function __construct(private readonly SesiSlotService $slots)
+    {
+    }
+
     // =========================================================================
     // PUBLIC — Master Data (tanpa login)
     // =========================================================================
@@ -198,9 +203,9 @@ class PendaftaranController extends Controller
     {
         $request->validate([
             'poli_id'         => 'required|exists:poli,id',
-            'dokter_id'       => 'required|exists:dokter,id',
-            'jadwal_id'       => 'required|exists:jadwal_dokter,id',
             'tanggal'         => 'required|date|after_or_equal:today',
+            'jam_buka'        => 'required|date_format:H:i',
+            'jam_tutup'       => 'required|date_format:H:i',
             'jenis_pasien'    => 'required|in:umum,bpjs',
             'jenis_kunjungan' => 'required|in:baru,lama',
         ]);
@@ -215,59 +220,59 @@ class PendaftaranController extends Controller
             ], 422);
         }
 
-        // Cegah daftar dobel di poli yang sama pada hari yang sama
-        $sudahDaftar = Antrian::where('pasien_id', $pasien->id)
-            ->where('poli_id', $request->poli_id)
-            ->where('tanggal', $request->tanggal)
-            ->whereNotIn('status', ['batal'])
-            ->exists();
-
-        if ($sudahDaftar) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Anda sudah terdaftar di poli ini pada tanggal tersebut.',
-            ], 409);
-        }
-
+        // Pengecekan pendaftaran ganda dilakukan di dalam transaksi, setelah baris poli
+        // dikunci, agar dua permintaan bersamaan tidak bisa sama-sama lolos.
         try {
             $antrian = DB::transaction(function () use ($request, $pasien) {
+                // Urutan penguncian: poli → sesi. Semua pen-jaulan pada poli yang sama
+                // memakai urutan yang sama sehingga tidak terjadi deadlock.
+                $poli = Poli::whereKey($request->poli_id)->lockForUpdate()->first();
 
-                $poli   = Poli::findOrFail($request->poli_id);
-                $jadwal = JadwalDokter::findOrFail($request->jadwal_id);
-
-                // Lock sesi_antrian untuk hindari race condition
-                $sesi = SesiAntrian::lockForUpdate()
-                    ->where('poli_id', $request->poli_id)
-                    ->where('dokter_id', $request->dokter_id)
-                    ->where('tanggal', $request->tanggal)
-                    ->first();
-
-                // Buat sesi otomatis jika belum ada (pendaftaran online pertama)
-                if (!$sesi) {
-                    $sesi = SesiAntrian::create([
-                        'poli_id'   => $request->poli_id,
-                        'dokter_id' => $request->dokter_id,
-                        'tanggal'   => $request->tanggal,
-                        'jam_buka'  => $jadwal->jam_mulai,
-                        'jam_tutup' => $jadwal->jam_selesai,
-                        'kuota'     => $jadwal->kuota,
-                        'status'    => 'menunggu',
-                    ]);
-                }
-
-                // Validasi sesi tidak ditutup
-                if (in_array($sesi->status, ['selesai', 'ditutup'])) {
+                if (!$poli || !$poli->is_active) {
                     throw ValidationException::withMessages([
-                        'sesi' => 'Pendaftaran untuk jadwal ini sudah ditutup.',
+                        'poli' => 'Poli pada sesi ini sudah tidak aktif.',
                     ]);
                 }
 
-                // Hitung terpakai (dalam transaksi = atomic)
-                $terpakai = Antrian::where('sesi_antrian_id', $sesi->id)
-                    ->whereNotIn('status', ['batal'])
-                    ->count();
+                $jamBuka  = SesiSlotService::waktu($request->jam_buka);
+                $jamTutup = SesiSlotService::waktu($request->jam_tutup);
 
-                if ($terpakai >= $sesi->kuota) {
+                // Sesi pada slot ini, termasuk yang sudah ditutup, dipakai untuk
+                // mendeteksi pendaftaran ganda pasien di antara sesi dokter berbeda.
+                $sesiSlot = $this->slots->sesiSlot($poli->id, $request->tanggal, $jamBuka, $jamTutup);
+
+                if ($this->slots->sudahTerdaftar($pasien->id, $sesiSlot)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Anda sudah terdaftar pada sesi jam ini. Pilih jam lain.',
+                        'errors'  => ['sesi' => ['Anda sudah terdaftar pada sesi jam ini. Pilih jam lain.']],
+                    ], 422);
+                }
+
+                // Aturan pendaftaran ganda yang sudah ada: satu poli, satu tanggal.
+                if ($this->slots->sudahTerdaftarDiPoliTanggal($pasien->id, $poli->id, $request->tanggal)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Anda sudah terdaftar di poli ini pada tanggal tersebut.',
+                        'errors'  => ['sesi' => ['Anda sudah terdaftar di poli ini pada tanggal tersebut.']],
+                    ], 409);
+                }
+
+                // Kandidat sesi dihitung ulang di server; dokter ditentukan server,
+                // bukan dari payload klien.
+                $kandidat = $this->slots->layakPendaftaran(
+                    $this->slots->kandidatTerkunci($poli->id, $request->tanggal, $jamBuka, $jamTutup)
+                );
+
+                if ($kandidat->isEmpty()) {
+                    throw ValidationException::withMessages([
+                        'sesi' => 'Sesi antrian untuk jam ini belum dibuka atau sudah ditutup.',
+                    ]);
+                }
+
+                $sesi = $this->slots->pilihBebanTerendah($kandidat, $this->slots->terpakai($kandidat));
+
+                if (!$sesi) {
                     throw ValidationException::withMessages([
                         'kuota' => 'Maaf, kuota pendaftaran sudah penuh. Silakan pilih jadwal lain.',
                     ]);
@@ -275,25 +280,25 @@ class PendaftaranController extends Controller
 
                 // Generate kode antrean: huruf pertama kode poli + 3 digit urutan
                 // Contoh: Poli "UMUM" (kode=UM) → U001, U002, ...
-                $nomorUrut   = $terpakai + 1;
+                $nomorUrut   = $this->slots->nomorBerikut($sesi);
                 $kodeAntrian = strtoupper($poli->kode[0]) . str_pad($nomorUrut, 3, '0', STR_PAD_LEFT);
+
+                $sesi->nomor_terakhir = $nomorUrut;
+                $sesi->save();
 
                 $antrian = Antrian::create([
                     'sesi_antrian_id' => $sesi->id,
                     'pasien_id'       => $pasien->id,
-                    'poli_id'         => $request->poli_id,
-                    'dokter_id'       => $request->dokter_id,
+                    'poli_id'         => $sesi->poli_id,
+                    'dokter_id'       => $sesi->dokter_id,
                     'kode_antrian'    => $kodeAntrian,
                     'nomor_antrian'   => $nomorUrut,
-                    'tanggal'         => $request->tanggal,
+                    'tanggal'         => $sesi->tanggal,
                     'jenis_kunjungan' => $request->jenis_kunjungan,
                     'jenis_pasien'    => $request->jenis_pasien,
                     'status'          => 'menunggu',
                     'waktu_daftar'    => now(),
                 ]);
-
-                // Update counter nomor_terakhir di sesi
-                $sesi->increment('nomor_terakhir');
 
                 return $antrian->load(['poli', 'dokter', 'pasien', 'sesiAntrian']);
             });

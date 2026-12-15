@@ -177,23 +177,23 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">Sesi dan Dokter yang Bertugas</label>
+            <label class="form-label">Pilih Jam Layanan</label>
             <div v-if="loadingSesi" class="loading-center"><span class="spinner spinner-dark"></span><span>Memuat jadwal...</span></div>
             <div v-else-if="!form.tanggal_dipilih" class="empty-inline">Pilih tanggal untuk melihat sesi yang tersedia.</div>
             <div v-else-if="scheduleError" class="empty-inline">Jadwal belum dapat dimuat. Coba muat ulang.</div>
-            <div v-else-if="selectedDateSessions.length === 0" class="empty-inline">
+            <div v-else-if="selectedDateSlots.length === 0" class="empty-inline">
               Belum ada sesi aktif untuk tanggal ini. Silakan pilih tanggal lain.
             </div>
             <div v-else class="sesi-list">
-              <button v-for="sesi in selectedDateSessions" :key="sesi.id"
+              <button v-for="slot in selectedDateSlots" :key="slot.slot_key"
                 type="button" class="sesi-card"
-                :class="{ selected: form.sesi_id === sesi.id, full: sesi.is_full }"
-                :disabled="sesi.is_full"
-                @click="pilihSesi(sesi)">
-                <span class="sesi-jam">{{ sesi.jam_buka }}–{{ sesi.jam_tutup }}</span>
-                <span class="sesi-dokter">Dokter: {{ sesi.dokter }}</span>
-                <span class="sesi-kuota" :class="{ 'kuota-penuh': sesi.is_full }">
-                  {{ sesi.is_full ? 'Kuota penuh' : `Sisa kuota ${sesi.sisa}` }}
+                :class="{ selected: form.slot_key === slot.slot_key, full: slot.is_full }"
+                :disabled="slot.is_full"
+                @click="pilihSlot(slot)">
+                <span class="sesi-jam">{{ slot.jam_buka }}–{{ slot.jam_tutup }}</span>
+                <span class="sesi-dokter">{{ slot.jumlah_dokter }} dokter bertugas</span>
+                <span class="sesi-kuota" :class="{ 'kuota-penuh': slot.is_full }">
+                  {{ slot.is_full ? 'Kuota penuh' : `Sisa kuota ${slot.sisa}` }}
                 </span>
               </button>
             </div>
@@ -207,7 +207,7 @@
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 10H4M10 16l-6-6 6-6"/></svg>
               Kembali
             </button>
-            <button class="btn-next" @click="nextToStep3" :disabled="!selectedSesi || selectedSesi.is_full">
+            <button class="btn-next" @click="nextToStep3" :disabled="!selectedSlot || selectedSlot.is_full">
               Lanjut — Informasi Kunjungan
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10h12M10 4l6 6-6 6"/></svg>
             </button>
@@ -222,8 +222,8 @@
             <div class="kunjungan-ringkas">
               <div><span>Pasien</span><strong>{{ profil?.nama_lengkap }}</strong></div>
               <div><span>Poliklinik</span><strong>{{ selectedPoli?.nama }}</strong></div>
-              <div><span>Jadwal</span><strong>{{ tanggalDipilihFmt }}, {{ selectedSesi?.jam_buka }}–{{ selectedSesi?.jam_tutup }}</strong></div>
-              <div><span>Dokter bertugas</span><strong>{{ selectedSesi?.dokter }}</strong></div>
+              <div><span>Jadwal</span><strong>{{ tanggalDipilihFmt }}, {{ selectedSlot?.jam_buka }}–{{ selectedSlot?.jam_tutup }}</strong></div>
+              <div><span>Dokter</span><strong>Ditetapkan petugas saat pendaftaran</strong></div>
             </div>
             <div v-if="profil?.no_bpjs" class="profil-bpjs">Nomor BPJS pada profil: {{ profil.no_bpjs }}</div>
             <router-link v-if="form.jaminan === 'BPJS' && !profil?.no_bpjs" to="/pasien/profil/edit" class="profil-warning">
@@ -294,9 +294,9 @@
             <div class="konfirmasi-separator"></div>
             <div class="konfirmasi-grid">
               <div class="konfirmasi-item"><span class="k-label">Poliklinik</span><span class="k-value">{{ selectedPoli?.nama_poli ?? selectedPoli?.nama }}</span></div>
-              <div class="konfirmasi-item"><span class="k-label">Dokter</span><span class="k-value">{{ selectedSesi?.dokter }}</span></div>
+              <div class="konfirmasi-item"><span class="k-label">Dokter</span><span class="k-value">Ditetapkan petugas saat pendaftaran</span></div>
               <div class="konfirmasi-item"><span class="k-label">Jaminan</span><span class="k-value"><span class="badge-jaminan">{{ form.jaminan }}</span></span></div>
-              <div class="konfirmasi-item"><span class="k-label">Tanggal &amp; sesi</span><span class="k-value">{{ tanggalDipilihFmt }}, {{ selectedSesi?.jam_buka }}–{{ selectedSesi?.jam_tutup }}</span></div>
+              <div class="konfirmasi-item"><span class="k-label">Tanggal &amp; sesi</span><span class="k-value">{{ tanggalDipilihFmt }}, {{ selectedSlot?.jam_buka }}–{{ selectedSlot?.jam_tutup }}</span></div>
               <div class="konfirmasi-item"><span class="k-label">Pasien</span><span class="k-value">{{ profil?.nama_lengkap }}</span></div>
               <div v-if="form.jaminan === 'BPJS'" class="konfirmasi-item"><span class="k-label">No. BPJS</span><span class="k-value">{{ profil?.no_bpjs }}</span></div>
               <div v-if="form.keluhan" class="konfirmasi-item full"><span class="k-label">Keluhan</span><span class="k-value">{{ form.keluhan }}</span></div>
@@ -343,9 +343,9 @@
             </div>
 
             <div class="tiket-info">
-              <div class="tiket-row"><span>Dokter</span><span>{{ tiket?.dokter ?? selectedSesi?.dokter }}</span></div>
+              <div class="tiket-row"><span>Dokter</span><span>{{ tiket?.dokter ?? '-' }}</span></div>
               <div class="tiket-row"><span>Tanggal</span><span>{{ tiket?.tanggal_fmt ?? tanggalDipilihFmt }}</span></div>
-              <div class="tiket-row"><span>Jam</span><span>{{ tiket?.jam_buka ?? selectedSesi?.jam_buka }}–{{ tiket?.jam_tutup ?? selectedSesi?.jam_tutup }}</span></div>
+              <div class="tiket-row"><span>Jam</span><span>{{ tiket?.jam_buka ?? selectedSlot?.jam_buka }}–{{ tiket?.jam_tutup ?? selectedSlot?.jam_tutup }}</span></div>
               <div class="tiket-row"><span>Jaminan</span><span>{{ form.jaminan }}</span></div>
               <div class="tiket-row"><span>Nama</span><span>{{ profil?.nama_lengkap }}</span></div>
             </div>
@@ -437,15 +437,17 @@ const dateKey = (date: Date) => {
 const today = dateKey(new Date())
 const form = ref({
   poli_id: null as number | null,
-  sesi_id: null as number | null,
+  slot_key: '',
+  jam_buka: '',
+  jam_tutup: '',
   tanggal_dipilih: '',
   jaminan: '',
   keluhan: '',
 })
 
 const selectedPoli = computed(() => poliList.value.find(poli => Number(poli.id) === form.value.poli_id))
-const selectedSesi = computed(() => sesiList.value.find(sesi => Number(sesi.id) === form.value.sesi_id))
-const selectedDateSessions = computed(() => sesiList.value.filter(sesi => sesi.tanggal === form.value.tanggal_dipilih))
+const selectedSlot = computed(() => sesiList.value.find(slot => slot.slot_key === form.value.slot_key))
+const selectedDateSlots = computed(() => sesiList.value.filter(slot => slot.tanggal === form.value.tanggal_dipilih))
 const profilLengkap = computed(() => {
   const p = profil.value
   return Boolean(p?.nama_lengkap?.trim() && p?.nik?.trim() && p?.tanggal_lahir && p?.jenis_kelamin && p?.no_telepon?.trim())
@@ -505,17 +507,16 @@ async function loadProfil() {
 }
 
 function normalizeSesi(raw: any[]): any[] {
-  return raw.map(sesi => {
-    const kuota = Number(sesi.kuota ?? 0)
-    const terpakai = Number(sesi.terpakai ?? 0)
-    const sisa = Number(sesi.sisa ?? Math.max(0, kuota - terpakai))
+  return raw.map(slot => {
+    const kuota = Number(slot.kuota ?? 0)
+    const terpakai = Number(slot.terpakai ?? 0)
+    const sisa = Number(slot.sisa ?? Math.max(0, kuota - terpakai))
     return {
-      ...sesi,
-      id: Number(sesi.id),
+      ...slot,
       kuota,
       terpakai,
       sisa,
-      is_full: Boolean(sesi.is_full) || sisa <= 0,
+      is_full: Boolean(slot.is_full) || sisa <= 0,
     }
   })
 }
@@ -547,7 +548,9 @@ async function loadSesi() {
 
 const selectPoli = (poli: any) => {
   form.value.poli_id = Number(poli.id)
-  form.value.sesi_id = null
+  form.value.slot_key = ''
+  form.value.jam_buka = ''
+  form.value.jam_tutup = ''
   form.value.tanggal_dipilih = ''
   sesiList.value = []
   errorMsg.value = ''
@@ -555,18 +558,22 @@ const selectPoli = (poli: any) => {
 
 const pilihTanggal = (tanggal: string) => {
   form.value.tanggal_dipilih = tanggal
-  form.value.sesi_id = null
+  form.value.slot_key = ''
 }
 
-const pilihSesi = (sesi: any) => {
-  if (sesi.is_full) return
-  form.value.sesi_id = sesi.id
+const pilihSlot = (slot: any) => {
+  if (slot.is_full) return
+  form.value.slot_key = slot.slot_key
+  form.value.jam_buka = slot.jam_buka
+  form.value.jam_tutup = slot.jam_tutup
 }
 
 const resetStep1 = () => {
   step.value = 1
   form.value.poli_id = null
-  form.value.sesi_id = null
+  form.value.slot_key = ''
+  form.value.jam_buka = ''
+  form.value.jam_tutup = ''
   form.value.tanggal_dipilih = ''
   sesiList.value = []
   errorMsg.value = ''
@@ -586,7 +593,7 @@ const nextToStep2 = async () => {
 const nextToStep3 = () => {
   if (!authStore.isLoggedIn) { sessionStorage.setItem('redirect_after_login', window.location.pathname); router.push('/login'); return }
   if (authStore.user?.role !== 'pasien') { errorMsg.value = 'Hanya pasien yang dapat mendaftar antrian.'; return }
-  if (!selectedSesi.value || selectedSesi.value.is_full) { errorMsg.value = 'Pilih sesi yang masih tersedia.'; return }
+  if (!selectedSlot.value || selectedSlot.value.is_full) { errorMsg.value = 'Pilih sesi yang masih tersedia.'; return }
   if (loadingProfil.value) { errorMsg.value = 'Profil pasien masih dimuat. Silakan tunggu.'; return }
   if (profilError.value) { errorMsg.value = profilError.value; return }
   if (!profilLengkap.value) { errorMsg.value = 'Lengkapi profil pasien terlebih dahulu sebelum melanjutkan.'; return }
@@ -602,8 +609,9 @@ const submit = async () => {
   try {
     const response = await api.post('/pasien/pendaftaran/daftar', {
       poli_id: form.value.poli_id,
-      sesi_id: form.value.sesi_id,
       tanggal: form.value.tanggal_dipilih,
+      jam_buka: form.value.jam_buka,
+      jam_tutup: form.value.jam_tutup,
       jaminan: form.value.jaminan,
       keluhan: form.value.keluhan,
     })
@@ -653,7 +661,11 @@ const generateQR = async () => {
   const QRCode = await loadQRLib()
   if (!QRCode) return
   qrContainer.value.innerHTML = ''
-  const qrUrl = `${window.location.origin}/pasien/antrian/status?nomor=${encodeURIComponent(nomorAntrian.value)}`
+  // id antrean ikut disertakan agar QR selalu menunjuk antrean yang tepat,
+  // walau nomor antrean dipakai lebih dari satu dokter pada slot yang sama.
+  const params = new URLSearchParams({ nomor: nomorAntrian.value })
+  if (tiket.value?.id) params.set('id', String(tiket.value.id))
+  const qrUrl = `${window.location.origin}/pasien/antrian/status?${params.toString()}`
   new QRCode(qrContainer.value, {
     text        : qrUrl,
     width       : 150,
@@ -724,9 +736,9 @@ const downloadTiket = async () => {
     doc.text('INFO KUNJUNGAN', 9, y+2.5); y += 8
     const kunjunganRows: [string,string][] = [
       ['Poliklinik', selectedPoli.value?.nama ?? '-'],
-      ['Dokter', tiket.value?.dokter ?? selectedSesi.value?.dokter ?? '-'],
+      ['Dokter', tiket.value?.dokter ?? '-'],
       ['Tanggal', tanggalDipilihFmt.value],
-      ['Jam', `${tiket.value?.jam_buka ?? selectedSesi.value?.jam_buka ?? '-'}–${tiket.value?.jam_tutup ?? selectedSesi.value?.jam_tutup ?? '-'}`],
+      ['Jam', `${tiket.value?.jam_buka ?? selectedSlot.value?.jam_buka ?? '-'}–${tiket.value?.jam_tutup ?? selectedSlot.value?.jam_tutup ?? '-'}`],
       ['Jaminan', form.value.jaminan],
     ]
     doc.setFontSize(7)

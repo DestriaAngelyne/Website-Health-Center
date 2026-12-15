@@ -19,6 +19,10 @@ use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 use Carbon\Carbon;
 
+/**
+ * Pasien memilih poli + tanggal + jam. Dokter dan sesi ditentukan server, sehingga
+ * antrean tetap milik satu dokter dan tidak menampilkan dokter sebagai pilihan.
+ */
 class PendaftaranDanRiwayatTest extends TestCase
 {
     use RefreshDatabase;
@@ -97,12 +101,14 @@ class PendaftaranDanRiwayatTest extends TestCase
         ]);
     }
 
+    /** Payload pendaftaranPasien: identitas slot, bukan dokter. */
     private function payload(SesiAntrian $sesi, array $ubah = []): array
     {
         $data = [
             'poli_id' => $sesi->poli_id,
-            'sesi_id' => $sesi->id,
             'tanggal' => $sesi->tanggal->toDateString(),
+            'jam_buka' => '08:00',
+            'jam_tutup' => '12:00',
             'jaminan' => 'Umum',
             'keluhan' => 'demam',
         ];
@@ -115,7 +121,7 @@ class PendaftaranDanRiwayatTest extends TestCase
         Sanctum::actingAs($pasien->user);
     }
 
-    public function test_sesi_cocok_membuat_antrean_dari_data_sesi(): void
+    public function test_pendaftaran_membuat_antrean_pada_sesi_yang_dipilih_server(): void
     {
         $pasien = $this->buatPasien();
         $dokter = $this->buatDokter();
@@ -133,7 +139,26 @@ class PendaftaranDanRiwayatTest extends TestCase
         $this->assertDatabaseHas('sesi_antrian', ['id' => $sesi->id, 'nomor_terakhir' => 1]);
     }
 
-    public function test_sesi_tidak_cocok_dengan_poli_atau_tanggal_ditolak(): void
+    public function test_pendaftaran_tidak_menerima_dokter_dari_payload_klien(): void
+    {
+        $pasien = $this->buatPasien();
+        $dokterA = $this->buatDokter();
+        $dokterB = $this->buatDokter(Poli::findOrFail($dokterA->poli_id));
+        $sesiA = $this->buatSesi($dokterA);
+        $this->buatSesi($dokterB);
+        $this->sebagai($pasien);
+
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiA, [
+            'dokter_id' => $dokterB->id,
+            'sesi_id' => $sesiA->id,
+        ]))->assertCreated()->assertJsonPath('antrian.dokter', $dokterA->nama);
+
+        $antrian = Antrian::where('pasien_id', $pasien->id)->firstOrFail();
+        $this->assertSame($dokterA->id, $antrian->dokter_id);
+        $this->assertSame($sesiA->id, $antrian->sesi_antrian_id);
+    }
+
+    public function test_slot_yang_tidak_punya_sesi_ditolak(): void
     {
         $pasien = $this->buatPasien();
         $dokterA = $this->buatDokter();
@@ -141,9 +166,14 @@ class PendaftaranDanRiwayatTest extends TestCase
         $sesiA = $this->buatSesi($dokterA);
         $this->sebagai($pasien);
 
+        // Poli lain tidak punya sesi pada slot tersebut.
         $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiA, ['poli_id' => $dokterB->poli_id]))
             ->assertStatus(422);
+        // Tanggal lain tidak punya sesi pada slot tersebut.
         $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiA, ['tanggal' => now()->addDay()->toDateString()]))
+            ->assertStatus(422);
+        // Jam yang berbeda tidak punya sesi pada slot tersebut.
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiA, ['jam_buka' => '14:00']))
             ->assertStatus(422);
 
         $this->assertDatabaseCount('antrian', 0);
@@ -178,7 +208,20 @@ class PendaftaranDanRiwayatTest extends TestCase
         $this->assertDatabaseCount('antrian', 0);
     }
 
-    public function test_pasien_tidak_bisa_daftar_dua_kali_di_sesi_yang_sama(): void
+    public function test_jam_tutup_harus_lebih_besar_dari_jam_buka(): void
+    {
+        $pasien = $this->buatPasien();
+        $dokter = $this->buatDokter();
+        $sesi = $this->buatSesi($dokter);
+        $this->sebagai($pasien);
+
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesi, ['jam_buka' => '12:00', 'jam_tutup' => '08:00']))
+            ->assertStatus(422);
+
+        $this->assertDatabaseCount('antrian', 0);
+    }
+
+    public function test_pasien_tidak_bisa_daftar_dua_kali_pada_slot_yang_sama(): void
     {
         $pasien = $this->buatPasien();
         $dokter = $this->buatDokter();
@@ -187,6 +230,21 @@ class PendaftaranDanRiwayatTest extends TestCase
 
         $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesi))->assertCreated();
         $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesi))->assertStatus(422);
+
+        $this->assertDatabaseCount('antrian', 1);
+    }
+
+    public function test_pasien_tidak_bisa_daftar_dua_kali_di_slot_yang_sama_walau_diteruskan_ke_sesi_dokter_lain(): void
+    {
+        $pasien = $this->buatPasien();
+        $dokterA = $this->buatDokter();
+        $dokterB = $this->buatDokter(Poli::findOrFail($dokterA->poli_id));
+        $sesiA = $this->buatSesi($dokterA);
+        $sesiB = $this->buatSesi($dokterB);
+        $this->sebagai($pasien);
+
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiA))->assertCreated();
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiB))->assertStatus(422);
 
         $this->assertDatabaseCount('antrian', 1);
     }
@@ -241,18 +299,18 @@ class PendaftaranDanRiwayatTest extends TestCase
             'tanggal' => now()->toDateString(),
             'jaminan' => 'Umum',
             'keluhan' => 'demam',
-        ])->assertStatus(422)->assertJsonValidationErrors(['sesi_id']);
+        ])->assertStatus(422)->assertJsonValidationErrors(['jam_buka']);
 
         $this->assertDatabaseCount('sesi_antrian', 0);
     }
 
-    public function test_jadwal_hanya_ditampilkan_untuk_poli_yang_diminta_dan_menyertakan_dokter_server(): void
+    public function test_daftar_sesi_menampilkan_satu_kartu_per_slot_dengan_kuota_gabungan(): void
     {
         $pasien = $this->buatPasien();
         $dokterA = $this->buatDokter();
-        $dokterB = $this->buatDokter();
-        $sesiA = $this->buatSesi($dokterA);
-        $this->buatSesi($dokterB);
+        $dokterB = $this->buatDokter(Poli::findOrFail($dokterA->poli_id));
+        $this->buatSesi($dokterA, null, 'aktif', 5);
+        $this->buatSesi($dokterB, null, 'aktif', 3);
         $this->sebagai($pasien);
 
         $response = $this->getJson('/api/pasien/pendaftaran/sesi?' . http_build_query([
@@ -262,39 +320,146 @@ class PendaftaranDanRiwayatTest extends TestCase
         ]))->assertOk();
 
         $response->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $sesiA->id)
-            ->assertJsonPath('data.0.dokter', $dokterA->nama)
-            ->assertJsonMissingPath('data.0.dokter_id');
+            ->assertJsonPath('data.0.kuota', 8)
+            ->assertJsonPath('data.0.terpakai', 0)
+            ->assertJsonPath('data.0.sisa', 8)
+            ->assertJsonPath('data.0.jumlah_dokter', 2)
+            ->assertJsonPath('data.0.jam_buka', '08:00')
+            ->assertJsonPath('data.0.jam_tutup', '12:00');
+
+        // Dokter tidak boleh muncul sebagai pilihan sebelum pendaftaran.
+        $response->assertJsonMissingPath('data.0.dokter')
+            ->assertJsonMissingPath('data.0.dokter_id')
+            ->assertJsonMissingPath('data.0.id');
     }
 
-    public function test_dokter_dipilih_merata_menurut_rasio_kuota_jadwal_dan_request_dokter_diabaikan(): void
+    public function test_daftar_sesi_menampilkan_slot_berbeda_terpisah(): void
+    {
+        $pasien = $this->buatPasien();
+        $dokter = $this->buatDokter();
+        $sesi = $this->buatSesi($dokter);
+        $this->buatJadwal($dokter, now()->toDateString(), 5, '14:00:00', '16:00:00');
+        SesiAntrian::forceCreate([
+            'poli_id' => $dokter->poli_id, 'dokter_id' => $dokter->id,
+            'tanggal' => now()->toDateString(),
+            'jam_buka' => '14:00:00', 'jam_tutup' => '16:00:00',
+            'kuota' => 5, 'nomor_terakhir' => 0, 'status' => 'aktif',
+        ]);
+        $this->sebagai($pasien);
+
+        $response = $this->getJson('/api/pasien/pendaftaran/sesi?' . http_build_query([
+            'poli_id' => $dokter->poli_id,
+            'tanggal_mulai' => now()->toDateString(),
+            'tanggal_selesai' => now()->addDays(6)->toDateString(),
+        ]))->assertOk();
+
+        $response->assertJsonCount(2, 'data');
+    }
+
+    public function test_dokter_dipilih_server_menghormati_kuota_dan_diabaikan_payload_klien(): void
     {
         $pasienA = $this->buatPasien();
         $pasienB = $this->buatPasien();
-        $pasienC = $this->buatPasien();
         $dokterA = $this->buatDokter();
-        $dokterB = $this->buatDokter(
-            Poli::findOrFail($dokterA->poli_id)
-        );
-        $sesi = $this->buatSesi($dokterA, null, 'aktif', 10);
-        $this->buatJadwal($dokterB, $sesi->tanggal->toDateString(), 1);
+        $dokterB = $this->buatDokter(Poli::findOrFail($dokterA->poli_id));
+        $sesiA = $this->buatSesi($dokterA, null, 'aktif', 10);
+        $sesiB = $this->buatSesi($dokterB, null, 'aktif', 10);
+        $this->sebagai($pasienA);
 
-        foreach ([
-            [$pasienA, $dokterA],
-            [$pasienB, $dokterB],
-            [$pasienC, $dokterA],
-        ] as [$pasien, $expectedDokter]) {
-            $this->sebagai($pasien);
-            $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesi, [
-                'dokter_id' => $expectedDokter->id === $dokterA->id ? $dokterB->id : $dokterA->id,
-            ]))->assertCreated()->assertJsonPath('antrian.dokter', $expectedDokter->nama);
-        }
+        // Pasien pertama diarahkan (secara sengaja) ke dokter B lewat payload.
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiA, [
+            'dokter_id' => $dokterB->id,
+        ]))->assertCreated()->assertJsonPath('antrian.dokter', $dokterA->nama);
 
-        $antrianB = Antrian::where('pasien_id', $pasienB->id)->firstOrFail();
-        $this->assertDatabaseHas('antrian', ['id' => $antrianB->id, 'dokter_id' => $dokterB->id]);
-        $nomor = $antrianB->kode_antrian . '-' . str_pad((string) $antrianB->nomor_antrian, 3, '0', STR_PAD_LEFT);
-        $this->getJson('/api/antrian/status?' . http_build_query(['nomor' => $nomor]))
-            ->assertOk()->assertJsonPath('data.nama_dokter', $dokterB->nama);
+        $this->sebagai($pasienB);
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiB))
+            ->assertCreated()->assertJsonPath('antrian.dokter', $dokterB->nama);
+
+        $this->assertDatabaseHas('antrian', ['pasien_id' => $pasienB->id, 'sesi_antrian_id' => $sesiB->id]);
+        $this->assertDatabaseHas('antrian', ['pasien_id' => $pasienA->id, 'sesi_antrian_id' => $sesiA->id]);
+    }
+
+    public function test_penugasan_dokter_memilih_beban_terendah_kuota(): void
+    {
+        $poli = Poli::forceCreate(['kode' => 'PB', 'nama' => 'Poli Beban']);
+        $dokterA = $this->buatDokter($poli);
+        $dokterB = $this->buatDokter($poli);
+
+        // A punya kuota 2 dan sudah terpakai 1 (beban 50%), B punya kuota 20 dan kosong (beban 0%).
+        $sesiA = $this->buatSesi($dokterA, null, 'aktif', 2);
+        $sesiB = $this->buatSesi($dokterB, null, 'aktif', 20);
+        $pasienA = $this->buatPasien();
+        Antrian::forceCreate([
+            'sesi_antrian_id' => $sesiA->id, 'pasien_id' => $pasienA->id,
+            'poli_id' => $poli->id, 'dokter_id' => $dokterA->id,
+            'kode_antrian' => 'PB', 'nomor_antrian' => 1,
+            'tanggal' => now()->toDateString(), 'status' => 'menunggu', 'waktu_daftar' => now(),
+        ]);
+
+        $pasien = $this->buatPasien();
+        $this->sebagai($pasien);
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiA))
+            ->assertCreated()->assertJsonPath('antrian.dokter', $dokterB->nama);
+    }
+
+    public function test_sesi_dokter_lain_tetap_menerima_pendaftaran_saat_satu_dokter_penuh(): void
+    {
+        $poli = Poli::forceCreate(['kode' => 'PF', 'nama' => 'Poli Fallback']);
+        $dokterPenuh = $this->buatDokter($poli);
+        $dokterAktif = $this->buatDokter($poli);
+        $sesiPenuh = $this->buatSesi($dokterPenuh, null, 'aktif', 1);
+        $sesiAktif = $this->buatSesi($dokterAktif, null, 'aktif', 5);
+
+        $pasienA = $this->buatPasien();
+        $this->sebagai($pasienA);
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiPenuh))->assertCreated();
+
+        $pasienB = $this->buatPasien();
+        $this->sebagai($pasienB);
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiPenuh))
+            ->assertCreated()->assertJsonPath('antrian.dokter', $dokterAktif->nama);
+
+        $this->assertDatabaseHas('antrian', ['pasien_id' => $pasienB->id, 'sesi_antrian_id' => $sesiAktif->id]);
+    }
+
+    public function test_sesi_dokter_lain_tetap_menerima_pendaftaran_saat_satu_dokter_ditutup(): void
+    {
+        $poli = Poli::forceCreate(['kode' => 'PT', 'nama' => 'Poli Tutup']);
+        $dokterTutup = $this->buatDokter($poli);
+        $dokterAktif = $this->buatDokter($poli);
+        $sesiTutup = $this->buatSesi($dokterTutup, null, 'ditutup', 5);
+        $sesiAktif = $this->buatSesi($dokterAktif, null, 'aktif', 5);
+
+        $pasien = $this->buatPasien();
+        $this->sebagai($pasien);
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiTutup))
+            ->assertCreated()->assertJsonPath('antrian.dokter', $dokterAktif->nama);
+
+        $this->assertDatabaseHas('antrian', ['pasien_id' => $pasien->id, 'sesi_antrian_id' => $sesiAktif->id]);
+    }
+
+    public function test_pendaftaran_ditolak_saat_semua_dokter_pada_slot_penuh(): void
+    {
+        $poli = Poli::forceCreate(['kode' => 'PP', 'nama' => 'Poli Penuh']);
+        $dokterA = $this->buatDokter($poli);
+        $dokterB = $this->buatDokter($poli);
+        $sesiA = $this->buatSesi($dokterA, null, 'aktif', 1);
+        $sesiB = $this->buatSesi($dokterB, null, 'aktif', 1);
+
+        $pasienA = $this->buatPasien();
+        $this->sebagai($pasienA);
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiA))->assertCreated();
+
+        $pasienB = $this->buatPasien();
+        $this->sebagai($pasienB);
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiB))->assertCreated();
+
+        $pasienC = $this->buatPasien();
+        $this->sebagai($pasienC);
+        $this->postJson('/api/pasien/pendaftaran/daftar', $this->payload($sesiA))->assertStatus(422)
+            ->assertJsonPath('message', 'Maaf, kuota antrian pada jam ini sudah penuh. Silakan pilih jam lain.');
+
+        $this->assertDatabaseCount('antrian', 2);
     }
 
     public function test_dokter_atau_poli_nonaktif_membuat_sesi_tidak_tersedia(): void

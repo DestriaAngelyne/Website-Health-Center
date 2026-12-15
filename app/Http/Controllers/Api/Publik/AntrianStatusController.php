@@ -16,8 +16,9 @@ class AntrianStatusController extends Controller
     public function show(Request $request)
     {
         $nomor = trim($request->query('nomor', ''));
+        $id   = $request->query('id');
 
-        if (empty($nomor)) {
+        if (empty($nomor) && empty($id)) {
             return response()->json([
                 'message' => 'Parameter nomor wajib diisi.',
             ], 422);
@@ -26,20 +27,26 @@ class AntrianStatusController extends Controller
         // Cari antrian berdasarkan nomor_display atau gabungan kode+nomor
         $antrian = Antrian::with(['dokter', 'poli', 'sesiAntrian'])
             ->whereDate('tanggal', today())
-            ->where(function ($q) use ($nomor) {
-                // Format: F-001 → kode_antrian=F, nomor_antrian=1
-                $q->whereRaw("CONCAT(kode_antrian, '-', LPAD(nomor_antrian, 3, '0')) = ?", [$nomor]);
+            ->when(
+                $id !== null && $id !== '',
+                fn ($query) => $query->whereKey((int) $id),
+                fn ($query) => $query->where(function ($q) use ($nomor) {
+                    // Format: F-001 → kode_antrian=F, nomor_antrian=1
+                    $q->whereRaw("CONCAT(kode_antrian, '-', LPAD(nomor_antrian, 3, '0')) = ?", [$nomor]);
 
-                // Kalau ada kolom nomor_display langsung (nama tabel diambil dari model)
-                if (Schema::hasColumn((new Antrian())->getTable(), 'nomor_display')) {
-                    $q->orWhere('nomor_display', $nomor);
-                }
-            })
+                    // Kalau ada kolom nomor_display langsung (nama tabel diambil dari model)
+                    if (Schema::hasColumn((new Antrian())->getTable(), 'nomor_display')) {
+                        $q->orWhere('nomor_display', $nomor);
+                    }
+                })
+            )
             ->first();
 
         if (! $antrian) {
+            $label = $nomor !== '' ? $nomor : "id {$id}";
+
             return response()->json([
-                'message' => "Nomor antrian \"{$nomor}\" tidak ditemukan.",
+                'message' => "Nomor antrian \"{$label}\" tidak ditemukan.",
             ], 404);
         }
 

@@ -5,16 +5,21 @@ namespace App\Http\Controllers\Api\Pasien;
 use App\Http\Controllers\Controller;
 use App\Models\Antrian;
 use App\Models\Dokter;
-use App\Models\JadwalDokter;
 use App\Models\Poli;
 use App\Models\SesiAntrian;
+use App\Services\SesiSlotService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class DaftarAntrianController extends Controller
 {
+    public function __construct(private readonly SesiSlotService $slots)
+    {
+    }
+
     // GET /api/pasien/pendaftaran/poli
     public function getPoli()
     {
@@ -70,7 +75,7 @@ class DaftarAntrianController extends Controller
             ->whereDate('tanggal', '>=', $mulai->toDateString())
             ->whereDate('tanggal', '<=', $selesai->toDateString())
             ->whereDate('tanggal', '>=', today()->toDateString())
-            ->whereIn('status', ['aktif', 'buka'])
+            ->whereIn('status', SesiSlotService::STATUS_TERBUKA)
             ->where('kuota', '>', 0)
             ->whereHas('poli', fn ($query) => $query->where('is_active', true))
             ->orderBy('tanggal')
@@ -78,44 +83,86 @@ class DaftarAntrianController extends Controller
             ->orderBy('id')
             ->get();
 
-        $data = $sesi->map(function ($s) {
-            $penugasan = $this->jadwalTerpilih($s);
-            if (!$penugasan) {
-                return null;
-            }
+        // Sesi hanya layak dipakai bila dokter dan jadwalnya masih aktif.
+        $sesi = $this->slots->layakPendaftaran($sesi);
 
-            $terpakai = array_sum($penugasan['terpakai']);
-            $sisa = max(0, $s->kuota - $terpakai);
-            $dokter = $penugasan['jadwal']->dokter;
+        $terpakai = $this->slots->terpakai($sesi);
 
-            return [
-                'id'          => $s->id,
-                'tanggal'     => $s->tanggal->format('Y-m-d'),
-                'tanggal_fmt' => $s->tanggal->locale('id')->isoFormat('dddd, D MMMM Y'),
-                'hari'        => $s->tanggal->locale('id')->isoFormat('dddd'),
-                'jam_buka'    => substr($s->jam_buka, 0, 5),
-                'jam_tutup'   => substr($s->jam_tutup, 0, 5),
-                'kuota'       => $s->kuota,
-                'terpakai'    => $terpakai,
-                'sisa'        => $sisa,
-                'is_full'     => $sisa <= 0,
-                'dokter'      => $dokter->nama,
-                'spesialis'   => $dokter->spesialis,
-            ];
-        })->filter()->values();
+        // Satu slot = poli + tanggal + jam buka + jam tutup. Beberapa sesi dokter pada
+        // slot yang sama digabung menjadi satu pilihan dengan sisa kuota gabungan.
+        $data = $sesi->groupBy(fn (SesiAntrian $s) => $this->slotKey($s))
+            ->map(function (Collection $group) use ($terpakai) {
+                $awal = $group->first();
+
+                $kuotaSlot    = 0;
+                $terpakaiSlot = 0;
+                $sisaSlot     = 0;
+
+                foreach ($group as $sesi) {
+                    $terpakaiSesi = (int) ($terpakai[$sesi->id] ?? 0);
+                    $kuotaSlot    += (int) $sesi->kuota;
+                    $terpakaiSlot += $terpakaiSesi;
+                    $sisaSlot     += max(0, (int) $sesi->kuota - $terpakaiSesi);
+                }
+
+                return [
+                    'slot_key'      => $this->slotKey($awal),
+                    'poli_id'       => $awal->poli_id,
+                    'tanggal'       => $awal->tanggal->toDateString(),
+                    'tanggal_fmt'   => $awal->tanggal->locale('id')->isoFormat('dddd, D MMMM Y'),
+                    'hari'          => $awal->tanggal->locale('id')->isoFormat('dddd'),
+                    'jam_buka'      => SesiSlotService::waktu($awal->jam_buka),
+                    'jam_tutup'     => SesiSlotService::waktu($awal->jam_tutup),
+                    'kuota'         => $kuotaSlot,
+                    'terpakai'      => $terpakaiSlot,
+                    'sisa'          => $sisaSlot,
+                    'is_full'       => $sisaSlot <= 0,
+                    'jumlah_dokter' => $group->count(),
+                ];
+            })
+            ->values();
 
         return response()->json(['data' => $data]);
+    }
+
+    private function slotKey(SesiAntrian $sesi): string
+    {
+        return $sesi->poli_id . '|'
+            . $sesi->tanggal->toDateString() . '|'
+            . SesiSlotService::waktu($sesi->jam_buka) . '|'
+            . SesiSlotService::waktu($sesi->jam_tutup);
+    }
+
+    /**
+     * Pesan yang jelas saat tidak ada satu pun sesi yang bisa dipakai pada slot ini.
+     */
+    private function pesanKandidatKosong(Collection $sesiSlot): string
+    {
+        if ($sesiSlot->isEmpty()) {
+            return 'Sesi antrian untuk jam ini belum dibuka.';
+        }
+
+        $adaYangTerbuka = $sesiSlot->contains(
+            fn (SesiAntrian $sesi) => in_array($sesi->status, SesiSlotService::STATUS_TERBUKA, true)
+        );
+
+        if (!$adaYangTerbuka) {
+            return 'Sesi antrian untuk jam ini sudah ditutup.';
+        }
+
+        return 'Tidak ada dokter aktif dengan jadwal yang sesuai untuk jam ini.';
     }
 
     // POST /api/pasien/pendaftaran/daftar
     public function daftar(Request $request)
     {
         $request->validate([
-            'poli_id'  => 'required|integer|exists:poli,id',
-            'sesi_id'  => 'required|integer|exists:sesi_antrian,id',
-            'tanggal'  => 'required|date_format:Y-m-d|after_or_equal:today',
-            'jaminan'  => 'required|string|in:BPJS,Umum',
-            'keluhan'  => 'required|string|max:500',
+            'poli_id'   => 'required|integer|exists:poli,id',
+            'tanggal'   => 'required|date_format:Y-m-d|after_or_equal:today',
+            'jam_buka'  => 'required|date_format:H:i',
+            'jam_tutup' => 'required|date_format:H:i',
+            'jaminan'   => 'required|string|in:BPJS,Umum',
+            'keluhan'   => 'required|string|max:500',
         ], [
             'keluhan.required' => 'Keluhan wajib diisi.',
         ]);
@@ -130,63 +177,64 @@ class DaftarAntrianController extends Controller
         }
 
         return DB::transaction(function () use ($request, $pasien) {
-            $sesi = SesiAntrian::with('poli')
-                ->lockForUpdate()
-                ->findOrFail($request->sesi_id);
+            // Kunci poli lebih dulu: semua pen-jaulan pada poli yang sama memakai urutan
+            // penguncian yang sama (poli → sesi), sehingga tidak ada deadlock dan satu
+            // pasien tidak bisa terdaftar dua kali pada slot yang sama.
+            $poli = Poli::whereKey($request->poli_id)->lockForUpdate()->first();
 
-            if ((int) $sesi->poli_id !== (int) $request->poli_id) {
-                return response()->json(['message' => 'Sesi antrian tidak sesuai dengan poli yang dipilih.'], 422);
-            }
-
-            if ($sesi->tanggal->toDateString() !== $request->tanggal) {
-                return response()->json(['message' => 'Sesi antrian tidak sesuai dengan tanggal yang dipilih.'], 422);
-            }
-
-            if (!$sesi->poli || !$sesi->poli->is_active) {
+            if (!$poli || !$poli->is_active) {
                 return response()->json(['message' => 'Poli pada sesi ini sudah tidak aktif.'], 422);
             }
 
-            if ($sesi->tanggal->toDateString() < today()->toDateString()) {
-                return response()->json(['message' => 'Sesi antrian tersebut sudah lewat.'], 422);
-            }
+            $jamBuka  = SesiSlotService::waktu($request->jam_buka);
+            $jamTutup = SesiSlotService::waktu($request->jam_tutup);
 
-            if (!in_array($sesi->status, ['aktif', 'buka'])) {
+            if ($jamBuka >= $jamTutup) {
                 return response()->json([
-                    'message' => 'Sesi antrian sudah ditutup.',
+                    'message' => 'Jam tutup sesi harus lebih besar dari jam buka.',
                 ], 422);
             }
 
-            $penugasan = $this->jadwalTerpilih($sesi);
-            if (!$penugasan) {
+            // Semua sesi pada slot ini, termasuk sesi yang sudah ditutup, dipakai untuk
+            // mendeteksi pendaftaran ganda pasien pada slot yang sama.
+            $sesiSlot = $this->slots->sesiSlot($poli->id, $request->tanggal, $jamBuka, $jamTutup);
+
+            if ($this->slots->sudahTerdaftar($pasien->id, $sesiSlot)) {
                 return response()->json([
-                    'message' => 'Tidak ada dokter aktif dengan jadwal yang sesuai untuk sesi ini.',
+                    'message' => 'Anda sudah terdaftar pada sesi jam ini. Pilih jam lain.',
                 ], 422);
             }
 
-            $dokter = $penugasan['jadwal']->dokter;
-
-            $sudahDaftar = Antrian::where('pasien_id',       $pasien->id)
-                ->where('sesi_antrian_id', $sesi->id)
-                ->whereNotIn('status', ['batal'])
-                ->exists();
-
-            if ($sudahDaftar) {
+            // Aturan pendaftaran ganda lain yang sudah ada: satu antrean per poli per tanggal.
+            if ($this->slots->sudahTerdaftarDiPoliTanggal($pasien->id, $poli->id, $request->tanggal)) {
                 return response()->json([
-                    'message' => 'Anda sudah terdaftar di sesi antrian ini.',
+                    'message' => 'Anda sudah terdaftar di poli ini pada tanggal tersebut.',
                 ], 422);
             }
 
-            $terpakai = $sesi->antrian()->whereNotIn('status', ['batal'])->count();
-            if ($terpakai >= $sesi->kuota) {
+            // Kandidat dihitung ulang di server: sesi yang masih aktif, dokter dan
+            // jadwalnya masih sesuai, serta kuotanya belum terpakai.
+            $kandidat = $this->slots->layakPendaftaran(
+                $this->slots->kandidatTerkunci($poli->id, $request->tanggal, $jamBuka, $jamTutup)
+            );
+
+            if ($kandidat->isEmpty()) {
+                return response()->json(['message' => $this->pesanKandidatKosong($sesiSlot)], 422);
+            }
+
+            $terpakai = $this->slots->terpakai($kandidat);
+            $sesi     = $this->slots->pilihBebanTerendah($kandidat, $terpakai);
+
+            if (!$sesi) {
                 return response()->json([
-                    'message' => 'Maaf, kuota antrian sudah penuh.',
+                    'message' => 'Maaf, kuota antrian pada jam ini sudah penuh. Silakan pilih jam lain.',
                 ], 422);
             }
 
-            $nomorTerakhirTersimpan = (int) Antrian::where('sesi_antrian_id', $sesi->id)
-                ->max('nomor_antrian');
-            $nomorUrut = max((int) $sesi->nomor_terakhir, $nomorTerakhirTersimpan) + 1;
-            $kodeAntrian = strtoupper($sesi->poli->singkatan ?? $sesi->poli->kode ?? 'A');
+            $dokter = $sesi->dokter;
+
+            $nomorUrut   = $this->slots->nomorBerikut($sesi);
+            $kodeAntrian = strtoupper($poli->singkatan ?? $poli->kode ?? 'A');
 
             $sesi->nomor_terakhir = $nomorUrut;
             $sesi->save();
@@ -195,7 +243,7 @@ class DaftarAntrianController extends Controller
                 'sesi_antrian_id' => $sesi->id,
                 'pasien_id'       => $pasien->id,
                 'poli_id'         => $sesi->poli_id,
-                'dokter_id'       => $dokter->id,
+                'dokter_id'       => $sesi->dokter_id,
                 'kode_antrian'    => $kodeAntrian,
                 'nomor_antrian'   => $nomorUrut,
                 'tanggal'         => $sesi->tanggal,
@@ -214,63 +262,18 @@ class DaftarAntrianController extends Controller
                     'nomor_antrian' => $nomorUrut,
                     'nomor_display' => $kodeAntrian . '-' . str_pad($nomorUrut, 3, '0', STR_PAD_LEFT),
                     'status'        => $antrian->status,
-                    'poli'          => $sesi->poli->nama,
-                    'dokter'        => $dokter->nama,
+                    'poli'          => $poli->nama,
+                    'dokter'        => $dokter?->nama ?? '-',
+                    'spesialis'     => $dokter?->spesialis ?? null,
                     'tanggal'       => $sesi->tanggal->format('Y-m-d'),
                     'tanggal_fmt'   => $sesi->tanggal->locale('id')->isoFormat('dddd, D MMMM Y'),
-                    'jam_buka'      => substr($sesi->jam_buka, 0, 5),
-                    'jam_tutup'     => substr($sesi->jam_tutup, 0, 5),
+                    'jam_buka'      => SesiSlotService::waktu($sesi->jam_buka),
+                    'jam_tutup'     => SesiSlotService::waktu($sesi->jam_tutup),
                     'pasien'        => $pasien->nama,
                     'no_rm'         => $pasien->no_rm ?? null,
                 ],
             ], 201);
         });
-    }
-
-    /**
-     * Pilih dokter aktif dengan jadwal yang tepat untuk sesi operasional ini.
-     * Beban dibagi menurut rasio antrean/kuota jadwal; seri dipecahkan dengan ID dokter.
-     */
-    private function jadwalTerpilih(SesiAntrian $sesi): ?array
-    {
-        if (!$sesi->poli?->is_active || !$sesi->jam_buka || !$sesi->jam_tutup) {
-            return null;
-        }
-
-        $hari = strtolower(Carbon::parse($sesi->tanggal)->locale('id')->isoFormat('dddd'));
-        $jadwal = JadwalDokter::where('poli_id', $sesi->poli_id)
-            ->where('hari', $hari)
-            ->where('jam_mulai', substr((string) $sesi->jam_buka, 0, 8))
-            ->where('jam_selesai', substr((string) $sesi->jam_tutup, 0, 8))
-            ->where('kuota', '>', 0)
-            ->where('is_active', true)
-            ->whereHas('dokter', fn ($query) => $query
-                ->where('poli_id', $sesi->poli_id)
-                ->where('is_active', true))
-            ->with('dokter')
-            ->orderBy('dokter_id')
-            ->get();
-
-        if ($jadwal->isEmpty()) {
-            return null;
-        }
-
-        $terpakai = Antrian::where('sesi_antrian_id', $sesi->id)
-            ->whereNotIn('status', ['batal'])
-            ->selectRaw('dokter_id, COUNT(*) as jumlah')
-            ->groupBy('dokter_id')
-            ->pluck('jumlah', 'dokter_id')
-            ->all();
-
-        $jadwalTerpilih = $jadwal->sort(function ($a, $b) use ($terpakai) {
-            $jumlahA = (int) ($terpakai[$a->dokter_id] ?? 0);
-            $jumlahB = (int) ($terpakai[$b->dokter_id] ?? 0);
-            $rasio = ($jumlahA * (int) $b->kuota) <=> ($jumlahB * (int) $a->kuota);
-
-            return $rasio ?: ($a->dokter_id <=> $b->dokter_id);
-        })->first();
-
-        return ['jadwal' => $jadwalTerpilih, 'terpakai' => $terpakai];
     }
 
     // GET /api/pasien/pendaftaran/cek-antrian-aktif
